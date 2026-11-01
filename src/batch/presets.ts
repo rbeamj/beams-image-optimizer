@@ -30,7 +30,10 @@ export type BatchPreset = {
   backdropImage?: HTMLImageElement;
 };
 
-export type BuiltInPresetId = 'marketplace' | 'social' | 'banner' | 'catalog' | 'transparent' | 'amazon-white' | 'ebay-white' | 'shopify-white' | 'etsy-white' | 'walmart-white' | 'transparent-max';
+// Consolidated marketplace presets: one preset per distinct (aspect, maxEdge) spec. Each covers multiple
+// marketplaces that share the same published image requirements (see comments). Background is solid white
+// (RGB 255,255,255) for all, matching the most common marketplace requirement.
+export type BuiltInPresetId = 'marketplace' | 'social' | 'banner' | 'catalog' | 'transparent' | 'white-square-2200' | 'white-square-2k' | 'white-square-2000' | 'white-square-1.6k' | 'white-square-1.5k' | 'white-square-1.2k' | 'white-square-1k' | 'white-square-1k-fb' | 'white-square-1k-sm' | 'white-square-800' | 'white-square-600' | 'portrait-4-5' | 'landscape-4-3-1.2k' | 'landscape-4-3-1.6k' | 'landscape-4-3-1k' | 'pinterest-2-3' | 'transparent-max';
 
 const fromScenePreset = (id: ScenePreset): BatchPreset => {
   const source = SCENE_PRESETS[id];
@@ -66,60 +69,159 @@ export const BATCH_PRESETS: Record<BuiltInPresetId, BatchPreset> = {
     backdrop: { kind: 'none' },
     adjustments: defaultAdjustments(),
   },
-  // Combined presets: cutout tier + scene + a bundled export recipe, so the operator can run one
-  // option end-to-end and compare it against another. Rules are documented from each marketplace:
-  // Amazon — main image on pure white RGB(255,255,255), product filling ~85% of frame (the 7% padding
-  //   gives ~86%), at least 1000px longest side with 2000px+ recommended, JPEG preferred
-  //   (Amazon Seller Central, "Product image guide").
-  // eBay — 500px hard minimum on the longest side, ~1600px recommended, white or neutral
-  //   background, JPEG best (eBay, "Photo tips").
-  // Shopify — 2048×2048 recommended square for product images (Shopify, "Website image size
-  //   guidelines"); white backdrops complement product photos (Shopify blog guidance).
-  // Etsy — listing photos with at least 2000px width and height recommended for zoom, square
-  //   1:1 most versatile (Etsy Help, "Requirements and best practices for images").
-  // Walmart — main image on pure white RGB(255,255,255), 1500×1500 zoom minimum, 2000×2000
-  //   recommended (Walmart now lists 2200×2200), JPEG under 5 MB (Walmart Marketplace,
-  //   "Item image guidelines"). The 2048 output below meets the zoom minimum and the white rule;
-  //   the 2200px recommendation currently exceeds the app's 2K export ceiling.
-  'amazon-white': {
+  // Consolidated marketplace presets: one preset per distinct (aspect, maxEdge) spec, covering all
+  // marketplaces that share that spec. Background is solid white. Rules documented per marketplace:
+  // Walmart — pure white RGB(255,255,255), 2200×2200 recommended (Walmart Marketplace "Item image guidelines").
+  'white-square-2200': {
     ...fromScenePreset('marketplace'),
-    id: 'amazon-white',
-    label: 'Amazon white 2K',
+    id: 'white-square-2200',
+    label: 'White square 2.2K',
+    mode: 'quality',
+    cleanup: 'balanced',
+    recipe: { format: 'jpeg', quality: .9, maxEdge: 2200 },
+  },
+  // Amazon (2000+ recommended, pure white, ~85% fill), Shopify (2048×2048), Etsy (≥2000px),
+  // Google Shopping (up to 6400px, square recommended), Ruby Lane (optimal 2048×2048).
+  'white-square-2k': {
+    ...fromScenePreset('marketplace'),
+    id: 'white-square-2k',
+    label: 'White square 2K',
     mode: 'quality',
     cleanup: 'balanced',
     recipe: { format: 'jpeg', quality: .9, maxEdge: 2048 },
   },
-  'ebay-white': {
+  // Faire — no published pixel spec; 2000px default.
+  'white-square-2000': {
     ...fromScenePreset('marketplace'),
-    id: 'ebay-white',
-    label: 'eBay white 1600',
+    id: 'white-square-2000',
+    label: 'White square 2K (Faire)',
+    mode: 'quality',
+    cleanup: 'balanced',
+    recipe: { format: 'jpeg', quality: .9, maxEdge: 2000 },
+  },
+  // eBay (500px min, ~1600 recommended), Temu (min 800, recommended 1600 longest side, white bg).
+  'white-square-1.6k': {
+    ...fromScenePreset('marketplace'),
+    id: 'white-square-1.6k',
+    label: 'White square 1.6K',
     mode: 'quality',
     cleanup: 'balanced',
     recipe: { format: 'jpeg', quality: .9, maxEdge: 1600 },
   },
-  'shopify-white': {
+  // Target (1500×1500 min), Best Buy Marketplace (no published spec), Squarespace (1500–2500).
+  'white-square-1.5k': {
     ...fromScenePreset('marketplace'),
-    id: 'shopify-white',
-    label: 'Shopify white 2K',
+    id: 'white-square-1.5k',
+    label: 'White square 1.5K',
     mode: 'quality',
     cleanup: 'balanced',
-    recipe: { format: 'jpeg', quality: .9, maxEdge: 2048 },
+    recipe: { format: 'jpeg', quality: .9, maxEdge: 1500 },
   },
-  'etsy-white': {
+  // Poshmark, Mercari, Grailed, GOAT, AliExpress (800–1000+), StockX, Kashew, Vestiaire,
+  // Back Market, Reebelo, Newegg — 1200px default (no single shared published spec).
+  'white-square-1.2k': {
     ...fromScenePreset('marketplace'),
-    id: 'etsy-white',
-    label: 'Etsy white 2K',
+    id: 'white-square-1.2k',
+    label: 'White square 1.2K',
     mode: 'quality',
     cleanup: 'balanced',
-    recipe: { format: 'jpeg', quality: .9, maxEdge: 2048 },
+    recipe: { format: 'jpeg', quality: .9, maxEdge: 1200 },
   },
-  'walmart-white': {
+  // Instagram Shopping (1080×1080), SHEIN (square 900–2200), Whatnot (1080×1080), Palmstreet (listing unspecified),
+  // Meta Shops (same as IG/FB).
+  'white-square-1k': {
     ...fromScenePreset('marketplace'),
-    id: 'walmart-white',
-    label: 'Walmart white 2K',
+    id: 'white-square-1k',
+    label: 'White square 1K',
     mode: 'quality',
     cleanup: 'balanced',
-    recipe: { format: 'jpeg', quality: .9, maxEdge: 2048 },
+    recipe: { format: 'jpeg', quality: .9, maxEdge: 1080 },
+  },
+  // Facebook Marketplace (min 1024), OfferUp (no fixed spec, ≤5MB).
+  'white-square-1k-fb': {
+    ...fromScenePreset('marketplace'),
+    id: 'white-square-1k-fb',
+    label: 'White square 1K (FB/OfferUp)',
+    mode: 'quality',
+    cleanup: 'balanced',
+    recipe: { format: 'jpeg', quality: .9, maxEdge: 1024 },
+  },
+  // Wayfair (1000×1000 min), AbeBooks (no spec), WooCommerce (800+), Wix (no spec).
+  'white-square-1k-sm': {
+    ...fromScenePreset('marketplace'),
+    id: 'white-square-1k-sm',
+    label: 'White square 1K (small)',
+    mode: 'quality',
+    cleanup: 'balanced',
+    recipe: { format: 'jpeg', quality: .9, maxEdge: 1000 },
+  },
+  // TikTok Shop (800×800 min), Alibaba (800×800 min).
+  'white-square-800': {
+    ...fromScenePreset('marketplace'),
+    id: 'white-square-800',
+    label: 'White square 800',
+    mode: 'quality',
+    cleanup: 'balanced',
+    recipe: { format: 'jpeg', quality: .9, maxEdge: 800 },
+  },
+  // Discogs — square, min 150px, displayed at 600×600, max 4MB/10MB.
+  'white-square-600': {
+    ...fromScenePreset('marketplace'),
+    id: 'white-square-600',
+    label: 'White square 600 (Discogs)',
+    mode: 'quality',
+    cleanup: 'balanced',
+    recipe: { format: 'jpeg', quality: .9, maxEdge: 600 },
+  },
+  // Depop, Vinted — 4:5 portrait, 1350×1687px.
+  'portrait-4-5': {
+    ...fromScenePreset('marketplace'),
+    id: 'portrait-4-5',
+    label: 'Portrait 4:5',
+    mode: 'quality',
+    cleanup: 'balanced',
+    scene: { ...fromScenePreset('marketplace').scene, aspect: '4:5' },
+    recipe: { format: 'jpeg', quality: .9, maxEdge: 1350 },
+  },
+  // The RealReal, Chairish — 4:3, 1200px (Chairish 575–2000).
+  'landscape-4-3-1.2k': {
+    ...fromScenePreset('marketplace'),
+    id: 'landscape-4-3-1.2k',
+    label: 'Landscape 4:3 1.2K',
+    mode: 'quality',
+    cleanup: 'balanced',
+    scene: { ...fromScenePreset('marketplace').scene, aspect: '4:3' },
+    recipe: { format: 'jpeg', quality: .9, maxEdge: 1200 },
+  },
+  // Bonanza — largest display 1600×1200 (4MB cap).
+  'landscape-4-3-1.6k': {
+    ...fromScenePreset('marketplace'),
+    id: 'landscape-4-3-1.6k',
+    label: 'Landscape 4:3 1.6K',
+    mode: 'quality',
+    cleanup: 'balanced',
+    scene: { ...fromScenePreset('marketplace').scene, aspect: '4:3' },
+    recipe: { format: 'jpeg', quality: .9, maxEdge: 1600 },
+  },
+  // Craigslist — auto-resizes to 600×450 if larger, max 2000×2000.
+  'landscape-4-3-1k': {
+    ...fromScenePreset('marketplace'),
+    id: 'landscape-4-3-1k',
+    label: 'Landscape 4:3 1K',
+    mode: 'quality',
+    cleanup: 'balanced',
+    scene: { ...fromScenePreset('marketplace').scene, aspect: '4:3' },
+    recipe: { format: 'jpeg', quality: .9, maxEdge: 1024 },
+  },
+  // Pinterest — 2:3 aspect ratio recommended (1000×1500 min), lifestyle images allowed.
+  'pinterest-2-3': {
+    ...fromScenePreset('marketplace'),
+    id: 'pinterest-2-3',
+    label: 'Pinterest 2:3',
+    mode: 'quality',
+    cleanup: 'balanced',
+    scene: { ...fromScenePreset('marketplace').scene, aspect: '2:3' },
+    recipe: { format: 'jpeg', quality: .9, maxEdge: 1500 },
   },
   'transparent-max': {
     id: 'transparent-max',

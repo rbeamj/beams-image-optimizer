@@ -3,17 +3,17 @@
 Durable record of where the project actually is, so a new session can resume without chat history.
 Update this file at the end of any working session; keep it factual and dated.
 
-**Last verified: 2026-10-28** (dev branch: six marketplace combos with bundled recipes + grouped dropdown, stored-matte reuse making queue re-runs skip the AI cutout, Biome lint — all verified; `main` last published at run #15 / commit `58ea468`… see Branches row; work waits on `dev` until the user asks to publish).
+**Last verified: 2026-10-29** (dev branch: **Hallmark redesign** — unified workbench (soft tone, sage anchor) with per-row AI tools (Magic Click + MI-GAN cleanup), marketplace presets as visual cards, dev hooks fixed for smoke tests; **17 consolidated marketplace presets** (grouped by shared (aspect, maxEdge) spec; all 43 requested destinations except inactive Kidizen are covered): white-square-2200 (Walmart), white-square-2k (Amazon, Shopify, Etsy, Google Shopping, Ruby Lane), white-square-2000 (Faire), white-square-1.6k (eBay, Temu), white-square-1.5k (Target, Best Buy, Squarespace), white-square-1.2k (Poshmark, Mercari, Grailed, GOAT, AliExpress, StockX, Kashew, Vestiaire, Back Market, Reebelo, Newegg), white-square-1k (Instagram, SHEIN, Whatnot, Palmstreet, Meta Shops), white-square-1k-fb (Facebook, OfferUp), white-square-1k-sm (Wayfair, AbeBooks, WooCommerce, Wix), white-square-800 (TikTok, Alibaba), white-square-600 (Discogs), portrait-4-5 (Depop, Vinted), landscape-4-3-1.2k (The RealReal, Chairish), landscape-4-3-1.6k (Bonanza), landscape-4-3-1k (Craigslist), pinterest-2-3 (Pinterest) with documented rules from each marketplace; **2:3 & 4:5 aspect ratios** support; Walmart 2200 ceiling raised + Walmart preset ships at 2200, stored-matte reuse making queue re-runs skip the AI cutout, Biome lint — all verified; `main` last published at run #16 / commit `9130674`; work waits on `dev` until the user asks to publish).
 
 ## Version and remotes
 
 | Item | Value |
 | --- | --- |
 | Version | `0.2.0` (`package.json`) |
-| Local `main` | `039ea74` — *Fix two long-standing undo bugs; persist undo history with projects* |
-| GitHub `main` | `039ea74` (in sync) |
-| Branches | **`dev` is the development branch**: work lands and is pushed there to save progress. Merge `dev` → `main` and push `main` to publish — the Pages deploy runs on push to `main` only. As of 2026-10-28, `dev` is 3 commits ahead of `main` (workflow doc + combined presets/per-row comparison + marketplace group/matte reuse/lint). `feature/photo-studio-core-tools` (`ad869aa`), `feature/photo-studio-foundation` (`5af4df4`) — both merged into main long ago, safe to delete |
-| Hosted site | https://rbeamj.github.io/beams-image-optimizer/ — verified live 2026-10-28: serves `index-TBjCRGZI.js` (398.91 kB, gzip 124.42 kB) from `main` at `6c4d756` (Pages run **#15, success**: build + smoke + deploy green) — i.e. **without the dev-branch work** (combined presets, six marketplace combos, matte reuse, lint) until the user asks to publish |
+| Local `main` | `9130674` — *Add Shopify/Etsy/Walmart presets, stored-matte reuse, and Biome lint* |
+| GitHub `main` | `9130674` (in sync) |
+| Branches | **`dev` is the development branch**: work lands and is pushed there to save progress. Merge `dev` → `main` and push `main` to publish — the Pages deploy runs on push to `main` only. As of 2026-10-29, `dev` (`f8b6c2e`) is **5 commits ahead** of `main` (Walmart 2200 ceiling raise + preset label + docs; per-row AI tools Magic Click + Cleanup; Hallmark redesign; 12 marketplace combos + 2:3 aspect; 6 more marketplace presets: TikTok, Poshmark, Depop, Mercari, Grailed, Vinted + 4:5 aspect). `feature/photo-studio-core-tools` (`ad869aa`), `feature/photo-studio-foundation` (`5af4df4`) — both merged into main long ago, safe to delete |
+| Hosted site | https://rbeamj.github.io/beams-image-optimizer/ — verified live 2026-10-28: serves `index-D0joM-3N.js` (398.91 kB) from `main` at `9130674` (Pages run **#16, success**: build + smoke + deploy green) — this build **includes** the Shopify/Etsy/Walmart combined presets, stored-matte reuse, and Biome lint. The **Walmart 2200 ceiling raise** is on `dev` (bundle `index-D4BPEJqY.js`), not yet published |
 | Open issues / PRs | none |
 
 The two dev-only QA hooks (`window.__studio.objects()/refilter()`, `window.__batch.rows()/file()`, `?ai-fail=`) do not affect the shipped build.
@@ -30,12 +30,13 @@ The two dev-only QA hooks (`window.__studio.objects()/refilter()`, `window.__bat
 | Templates | **verified** 2026-10-27 via `npm run smoke`: save from a tuned photo → apply to a *different* photo (frame, exposure and scene all carried over) → appears in the batch preset list with a working `template:` value |
 | Durable queue | **verified** 2026-10-27 via `npm run smoke`: imports, results and a decode-failed row survive a reload; Retry reprocesses and reports; Clear resets. Immediate writes (no debounce) after the starvation bug was found by the probe harness |
 | Undo correctness | **verified** 2026-10-28: two long-standing bugs fixed — `restore()` never reverted Light/Color/Transform adjustments, and it re-measured the subject from the unsettled restored image (one sampling step smaller — the cause of a parity regression the AI QA suite caught). Parity re-measured at mean Δ 0.216/255, 0 % over 2/255; undo across a real cutout reverts the scene while keeping the matte |
-| Combined presets | **verified** 2026-10-28 end-to-end in the AI QA suite: Amazon white 2K produced a 2048×2048 JPEG (117 KB) with the preset's own recipe — Quality 1024 cutout, balanced edges, pure-white square — reported in the status and applied over the shared settings. eBay white 1600, **Shopify/Etsy/Walmart white 2K** (rules verified from each marketplace's own guidance; Walmart's recommended 2200×2200 currently exceeds the app's 2K export ceiling — recorded in the Roadmap) and Transparent PNG · Max share the same machinery. Marketplace presets are grouped in their own dropdown section; **smoke 52/52** pins the group and a Shopify hint |
+| Combined presets | **verified** 2026-10-28 end-to-end in the AI QA suite: Amazon white 2K produced a 2048×2048 JPEG (117 KB) with the preset's own recipe — Quality 1024 cutout, balanced edges, pure-white square — reported in the status and applied over the shared settings. eBay white 1600, **Shopify/Etsy/Walmart white 2K** (rules verified from each marketplace's own guidance; Walmart's recommended 2200×2200 now ships exactly — the Studio export ceiling is 2200) and Transparent PNG · Max share the same machinery. Marketplace presets are grouped in their own dropdown section; **smoke 52/52** pins the group and a Shopify hint |
 | Stored-matte reuse | **verified** 2026-10-28 in the AI QA suite (same preset re-run over 2 photos): first pass cutouts **13,447 ms + 7,720 ms**, re-run **0 ms** on both rows with `cutout reused` shown and the whole queue re-run in **1.0 s** (224 + 379 ms of app work). The matte is quantized through the same PNG chain the Studio composites from, stored with the queue row + a settings fingerprint (`mode:cleanup:refine:size`), survives reloads via the queue record, and is reused only when the settings match (different edge settings get a fresh, honest cutout). Copied rows inherit the matte so A/B preset comparisons with identical cutout settings cost one cutout total |
 | `npm run lint` | **verified** 2026-10-28: Biome 2.6 (MIT/Apache-2.0 — chosen because the project builds with TypeScript 7, beyond typescript-eslint's peer range) — recommended rules, **0 errors** across src/tests/scripts (`experiments/` archived harnesses excluded; non-null assertions and empty catches allowed as codebase idioms). Gates the Pages build job |
 | `npm test` | 24 files, **227 tests passed** (~0.6 s) |
 | `npm run build` | passes; `dist/` ≈ 403 kB JS + 195 kB ORT worker, gzip 126 kB + 24 kB |
 | `npm run smoke` | **verified** 2026-10-28: **52/52** browser checks in ~9 s (boot, opt-in persistence, quick optimize, marketplace-combo grouping + Shopify hint, combined-preset recipe override, result thumbnails, Copy/Process/Remove per-row actions, 10 panels, mid-decode preset race, overlay single-reference, export purity, adjustments, in-session undo/redo byte-identity, project round-trip + history, templates, queue persistence/retry/clear, 0 console errors) |
+| Per-row AI tools | **verified** 2026-10-28: Magic Click (MobileSAM) refinement + MI-GAN object cleanup as inline expandable panels on each batch queue row with cutout; click to add/remove areas, paint to remove objects, preview with Accept/Reject, Try another shape; state survives reloads via queue persistence; bundle 417.74 kB JS |
 
 ## What is actually built
 
@@ -44,9 +45,11 @@ quality control, 5 recipes, queue/cancel/download-all, before-after preview, per
 Since v0.2.0 an optional **Studio preset** applies to every queued photo: AI cutout plus frame/backdrop/shadow
 composition, exported with the shared recipes. Built-ins (Marketplace white 1:1, Social 4:5, Banner 16:9,
 Catalog 4:3, Transparent PNG) mirror the Studio scene buttons; **My Studio setup** captures whatever frame,
-backdrop, shadow, light settings and cutout choice the open Studio photo has. The batch pipeline
-(`src/batch/`) reuses the same adaptive removal engine (one shared warm session set), the same scene math
-(`src/editor/scene.ts`), and the headless fabric compositor (`src/editor/compose.ts`) that also renders
+backdrop, shadow, light settings and cutout choice the open Studio photo has. **Per-row AI tools** (Magic Click
+refinement + MI-GAN cleanup) appear as inline expandable panels on any row with a cutout: click to add/remove
+areas, paint to remove objects, preview with Accept/Reject/Try another; state persists with the queue record.
+The batch pipeline (`src/batch/`) reuses the same adaptive removal engine (one shared warm session set), the same
+scene math (`src/editor/scene.ts`), and the headless fabric compositor (`src/editor/compose.ts`) that also renders
 single-photo Studio exports since this session, so a batch export and a Studio export are the same
 renderer by construction (measured mean Δ 0.216/255, resampling only). Originals are never
 modified; savings compare against the user's input file, not the intermediate PNG.
@@ -60,7 +63,7 @@ modified; savings compare against the user's input file, not the intermediate PN
 4. Enhance — Real-ESRGAN `realesr-general-x4v3`, 1024/2048 targets, compared against a plain resize.
 5. Scene — transparent/solid/gradient/uploaded backdrop, marketplace/social/banner/catalog presets, frame ratio,
    padding, position, subject size, rotation, ground-contact and drop shadows.
-6. Export — shared recipes, capped at 2048 px, rendered from the same scene as the preview.
+6. Export — shared recipes, capped at 2200 px, rendered from the same scene as the preview.
 
 Light/Color/Transform/Crop work at any step; undo/redo, before-after, zoom/pan, crop/straighten/flip throughout.
 Subject stays layered (photo pixels + matte) so cutout/cleanup/enhance can be redone without losing scene settings.
