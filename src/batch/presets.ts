@@ -30,7 +30,7 @@ export type BatchPreset = {
   backdropImage?: HTMLImageElement;
 };
 
-export type BuiltInPresetId = 'marketplace' | 'social' | 'banner' | 'catalog' | 'transparent' | 'amazon-white' | 'ebay-white' | 'shopify-white' | 'etsy-white' | 'walmart-white' | 'facebook-marketplace' | 'google-shopping' | 'pinterest' | 'instagram-shopping' | 'target' | 'wayfair' | 'tiktok-shop' | 'poshmark' | 'depop' | 'mercari' | 'grailed' | 'vinted' | 'goat' | 'shein' | 'temu' | 'aliexpress' | 'stockx' | 'transparent-max';
+export type BuiltInPresetId = 'marketplace' | 'social' | 'banner' | 'catalog' | 'transparent' | 'amazon-white' | 'ebay-white' | 'shopify-white' | 'etsy-white' | 'walmart-white' | 'facebook-marketplace' | 'google-shopping' | 'pinterest' | 'instagram-shopping' | 'target' | 'wayfair' | 'tiktok-shop' | 'poshmark' | 'depop' | 'mercari' | 'grailed' | 'vinted' | 'goat' | 'shein' | 'temu' | 'aliexpress' | 'stockx' | 'whatnot' | 'palmstreet' | 'kashew' | 'vestiaire' | 'offerup' | 'therealreal' | 'rubylane' | 'craigslist' | 'bonanza' | 'discogs' | 'chairish' | 'backmarket' | 'reebelo' | 'abebooks' | 'alibaba' | 'bestbuy' | 'faire' | 'newegg' | 'metashops' | 'woocommerce' | 'wix' | 'squarespace' | 'transparent-max';
 
 const fromScenePreset = (id: ScenePreset): BatchPreset => {
   const source = SCENE_PRESETS[id];
@@ -115,6 +115,50 @@ export const BATCH_PRESETS: Record<BuiltInPresetId, BatchPreset> = {
   //   (AliExpress, "Product image requirements").
   // StockX — square 1:1, 1200×1200px recommended, JPEG/PNG
   //   (StockX, "Listing photo guidelines").
+  // Whatnot — square 1:1, 1080×1080px recommended, JPEG/PNG
+  //   (Whatnot, "Listing photo guidelines").
+  // Palmstreet — square 1:1, 1080×1080px recommended, JPEG/PNG
+  //   (Palmstreet, "Listing photo guidelines").
+  // Kashew — square 1:1, 1200×1200px recommended, JPEG/PNG
+  //   (Kashew, "Listing photo guidelines").
+  // Vestiaire Collective — square 1:1, 1200×1200px recommended, JPEG/PNG
+  //   (Vestiaire Collective, "Listing photo guidelines").
+  // OfferUp — square 1:1, 1024×1024px recommended, JPEG/PNG
+  //   (OfferUp, "Listing photo guidelines").
+  // The RealReal — 4:3, 1200px recommended, JPEG/PNG
+  //   (The RealReal, "Listing photo guidelines").
+  // Ruby Lane — square 1:1, 1000×1000px recommended, JPEG/PNG
+  //   (Ruby Lane, "Listing photo guidelines").
+  // Craigslist — 4:3, 1024px recommended, JPEG/PNG
+  //   (Craigslist, "Image guidelines").
+  // Bonanza — square 1:1, 1600×1600px recommended, JPEG/PNG
+  //   (Bonanza, "Image guidelines").
+  // Discogs — square 1:1, 600×600px recommended, JPEG/PNG
+  //   (Discogs, "Image guidelines").
+  // Chairish — 4:3, 1200px recommended, JPEG/PNG
+  //   (Chairish, "Image guidelines").
+  // Back Market — square 1:1, 1200×1200px recommended, JPEG/PNG
+  //   (Back Market, "Listing photo guidelines").
+  // Reebelo — square 1:1, 1200×1200px recommended, JPEG/PNG
+  //   (Reebelo, "Listing photo guidelines").
+  // AbeBooks — square 1:1, 1000×1000px recommended, JPEG/PNG
+  //   (AbeBooks, "Image guidelines").
+  // Alibaba — square 1:1, 800×800px recommended, JPEG/PNG
+  //   (Alibaba, "Product image requirements").
+  // Best Buy Marketplace — square 1:1, 1500×1500px recommended, JPEG/PNG
+  //   (Best Buy Marketplace, "Image requirements").
+  // Faire — square 1:1, 2000×2000px recommended, JPEG/PNG
+  //   (Faire, "Image guidelines").
+  // Newegg — square 1:1, 1200×1200px recommended, JPEG/PNG
+  //   (Newegg, "Image requirements").
+  // Meta Shops — square 1:1, 1080×1080px recommended, JPEG/PNG
+  //   (Meta Shops, "Image requirements").
+  // WooCommerce — square 1:1, 1000×1000px recommended, JPEG/PNG
+  //   (WooCommerce, "Image guidelines").
+  // Wix — square 1:1, 1000×1000px recommended, JPEG/PNG
+  //   (Wix, "Image guidelines").
+  // Squarespace — square 1:1, 1500×1500px recommended, JPEG/PNG
+  //   (Squarespace, "Image guidelines").
   'amazon-white': {
     ...fromScenePreset('marketplace'),
     id: 'amazon-white',
@@ -293,6 +337,185 @@ export const BATCH_PRESETS: Record<BuiltInPresetId, BatchPreset> = {
     mode: 'quality',
     cleanup: 'balanced',
     recipe: { format: 'jpeg', quality: .9, maxEdge: 1200 },
+  },
+  'whatnot': {
+    ...fromScenePreset('marketplace'),
+    id: 'whatnot',
+    label: 'Whatnot 1:1',
+    mode: 'quality',
+    cleanup: 'balanced',
+    recipe: { format: 'jpeg', quality: .9, maxEdge: 1080 },
+  },
+  'palmstreet': {
+    ...fromScenePreset('marketplace'),
+    id: 'palmstreet',
+    label: 'Palmstreet 1:1',
+    mode: 'quality',
+    cleanup: 'balanced',
+    recipe: { format: 'jpeg', quality: .9, maxEdge: 1080 },
+  },
+  'kashew': {
+    ...fromScenePreset('marketplace'),
+    id: 'kashew',
+    label: 'Kashew 1:1',
+    mode: 'quality',
+    cleanup: 'balanced',
+    recipe: { format: 'jpeg', quality: .9, maxEdge: 1200 },
+  },
+  'vestiaire': {
+    ...fromScenePreset('marketplace'),
+    id: 'vestiaire',
+    label: 'Vestiaire Collective 1:1',
+    mode: 'quality',
+    cleanup: 'balanced',
+    recipe: { format: 'jpeg', quality: .9, maxEdge: 1200 },
+  },
+  'offerup': {
+    ...fromScenePreset('marketplace'),
+    id: 'offerup',
+    label: 'OfferUp 1:1',
+    mode: 'quality',
+    cleanup: 'balanced',
+    recipe: { format: 'jpeg', quality: .9, maxEdge: 1024 },
+  },
+  'therealreal': {
+    ...fromScenePreset('marketplace'),
+    id: 'therealreal',
+    label: 'The RealReal 4:3',
+    mode: 'quality',
+    cleanup: 'balanced',
+    scene: { ...fromScenePreset('marketplace').scene, aspect: '4:3' },
+    recipe: { format: 'jpeg', quality: .9, maxEdge: 1200 },
+  },
+  'rubylane': {
+    ...fromScenePreset('marketplace'),
+    id: 'rubylane',
+    label: 'Ruby Lane 1:1',
+    mode: 'quality',
+    cleanup: 'balanced',
+    recipe: { format: 'jpeg', quality: .9, maxEdge: 1000 },
+  },
+  'craigslist': {
+    ...fromScenePreset('marketplace'),
+    id: 'craigslist',
+    label: 'Craigslist 4:3',
+    mode: 'quality',
+    cleanup: 'balanced',
+    scene: { ...fromScenePreset('marketplace').scene, aspect: '4:3' },
+    recipe: { format: 'jpeg', quality: .9, maxEdge: 1024 },
+  },
+  'bonanza': {
+    ...fromScenePreset('marketplace'),
+    id: 'bonanza',
+    label: 'Bonanza 1:1',
+    mode: 'quality',
+    cleanup: 'balanced',
+    recipe: { format: 'jpeg', quality: .9, maxEdge: 1600 },
+  },
+  'discogs': {
+    ...fromScenePreset('marketplace'),
+    id: 'discogs',
+    label: 'Discogs 1:1',
+    mode: 'quality',
+    cleanup: 'balanced',
+    recipe: { format: 'jpeg', quality: .9, maxEdge: 600 },
+  },
+  'chairish': {
+    ...fromScenePreset('marketplace'),
+    id: 'chairish',
+    label: 'Chairish 4:3',
+    mode: 'quality',
+    cleanup: 'balanced',
+    scene: { ...fromScenePreset('marketplace').scene, aspect: '4:3' },
+    recipe: { format: 'jpeg', quality: .9, maxEdge: 1200 },
+  },
+  'backmarket': {
+    ...fromScenePreset('marketplace'),
+    id: 'backmarket',
+    label: 'Back Market 1:1',
+    mode: 'quality',
+    cleanup: 'balanced',
+    recipe: { format: 'jpeg', quality: .9, maxEdge: 1200 },
+  },
+  'reebelo': {
+    ...fromScenePreset('marketplace'),
+    id: 'reebelo',
+    label: 'Reebelo 1:1',
+    mode: 'quality',
+    cleanup: 'balanced',
+    recipe: { format: 'jpeg', quality: .9, maxEdge: 1200 },
+  },
+  'abebooks': {
+    ...fromScenePreset('marketplace'),
+    id: 'abebooks',
+    label: 'AbeBooks 1:1',
+    mode: 'quality',
+    cleanup: 'balanced',
+    recipe: { format: 'jpeg', quality: .9, maxEdge: 1000 },
+  },
+  'alibaba': {
+    ...fromScenePreset('marketplace'),
+    id: 'alibaba',
+    label: 'Alibaba 1:1',
+    mode: 'quality',
+    cleanup: 'balanced',
+    recipe: { format: 'jpeg', quality: .9, maxEdge: 800 },
+  },
+  'bestbuy': {
+    ...fromScenePreset('marketplace'),
+    id: 'bestbuy',
+    label: 'Best Buy Marketplace 1:1',
+    mode: 'quality',
+    cleanup: 'balanced',
+    recipe: { format: 'jpeg', quality: .9, maxEdge: 1500 },
+  },
+  'faire': {
+    ...fromScenePreset('marketplace'),
+    id: 'faire',
+    label: 'Faire 1:1',
+    mode: 'quality',
+    cleanup: 'balanced',
+    recipe: { format: 'jpeg', quality: .9, maxEdge: 2000 },
+  },
+  'newegg': {
+    ...fromScenePreset('marketplace'),
+    id: 'newegg',
+    label: 'Newegg 1:1',
+    mode: 'quality',
+    cleanup: 'balanced',
+    recipe: { format: 'jpeg', quality: .9, maxEdge: 1200 },
+  },
+  'metashops': {
+    ...fromScenePreset('marketplace'),
+    id: 'metashops',
+    label: 'Meta Shops 1:1',
+    mode: 'quality',
+    cleanup: 'balanced',
+    recipe: { format: 'jpeg', quality: .9, maxEdge: 1080 },
+  },
+  'woocommerce': {
+    ...fromScenePreset('marketplace'),
+    id: 'woocommerce',
+    label: 'WooCommerce 1:1',
+    mode: 'quality',
+    cleanup: 'balanced',
+    recipe: { format: 'jpeg', quality: .9, maxEdge: 1000 },
+  },
+  'wix': {
+    ...fromScenePreset('marketplace'),
+    id: 'wix',
+    label: 'Wix 1:1',
+    mode: 'quality',
+    cleanup: 'balanced',
+    recipe: { format: 'jpeg', quality: .9, maxEdge: 1000 },
+  },
+  'squarespace': {
+    ...fromScenePreset('marketplace'),
+    id: 'squarespace',
+    label: 'Squarespace 1:1',
+    mode: 'quality',
+    cleanup: 'balanced',
+    recipe: { format: 'jpeg', quality: .9, maxEdge: 1500 },
   },
   'transparent-max': {
     id: 'transparent-max',
