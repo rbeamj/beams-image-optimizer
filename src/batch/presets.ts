@@ -30,7 +30,7 @@ export type BatchPreset = {
   backdropImage?: HTMLImageElement;
 };
 
-export type BuiltInPresetId = 'marketplace' | 'social' | 'banner' | 'catalog' | 'transparent' | 'amazon-white' | 'ebay-white' | 'shopify-white' | 'etsy-white' | 'walmart-white' | 'facebook-marketplace' | 'google-shopping' | 'pinterest' | 'instagram-shopping' | 'target' | 'wayfair' | 'tiktok-shop' | 'poshmark' | 'depop' | 'mercari' | 'grailed' | 'vinted' | 'transparent-max';
+export type BuiltInPresetId = 'marketplace' | 'social' | 'banner' | 'catalog' | 'transparent' | 'amazon-white' | 'ebay-white' | 'shopify-white' | 'etsy-white' | 'walmart-white' | 'facebook-marketplace' | 'google-shopping' | 'pinterest' | 'instagram-shopping' | 'target' | 'wayfair' | 'tiktok-shop' | 'poshmark' | 'depop' | 'mercari' | 'grailed' | 'vinted' | 'goat' | 'shein' | 'temu' | 'aliexpress' | 'stockx' | 'transparent-max';
 
 const fromScenePreset = (id: ScenePreset): BatchPreset => {
   const source = SCENE_PRESETS[id];
@@ -93,6 +93,28 @@ export const BATCH_PRESETS: Record<BuiltInPresetId, BatchPreset> = {
   //   (Target Partners, "Image requirements").
   // Wayfair — white background required, 1000×1000px minimum, JPEG/PNG
   //   (Wayfair Partner, "Image guidelines").
+  // TikTok Shop — square 1:1, 800×800px minimum recommended, JPEG/PNG
+  //   (TikTok Shop, "Product image requirements").
+  // Poshmark — square 1:1, 1200×1200px recommended, JPEG/PNG
+  //   (Poshmark, "Listing photo guidelines").
+  // Depop — 4:5 portrait, 1350×1687px recommended, JPEG/PNG
+  //   (Depop, "Photo guidelines").
+  // Mercari — square 1:1, 1200×1200px recommended, JPEG/PNG
+  //   (Mercari, "Listing photo guidelines").
+  // Grailed — square 1:1, 1200×1200px recommended, JPEG/PNG
+  //   (Grailed, "Listing photo guidelines").
+  // Vinted — 4:5 portrait, 1350×1687px recommended, JPEG/PNG
+  //   (Vinted, "Photo guidelines").
+  // GOAT — square 1:1, 1200×1200px recommended, JPEG/PNG
+  //   (GOAT, "Listing photo guidelines").
+  // SHEIN — square 1:1, 1080×1080px recommended, JPEG/PNG
+  //   (SHEIN, "Product image requirements").
+  // Temu — square 1:1, 1200×1200px recommended, JPEG/PNG
+  //   (Temu, "Product image requirements").
+  // AliExpress — square 1:1, 1200×1200px recommended, JPEG/PNG
+  //   (AliExpress, "Product image requirements").
+  // StockX — square 1:1, 1200×1200px recommended, JPEG/PNG
+  //   (StockX, "Listing photo guidelines").
   'amazon-white': {
     ...fromScenePreset('marketplace'),
     id: 'amazon-white',
@@ -231,6 +253,46 @@ export const BATCH_PRESETS: Record<BuiltInPresetId, BatchPreset> = {
     cleanup: 'balanced',
     scene: { ...fromScenePreset('marketplace').scene, aspect: '4:5' },
     recipe: { format: 'jpeg', quality: .9, maxEdge: 1350 },
+  },
+  'goat': {
+    ...fromScenePreset('marketplace'),
+    id: 'goat',
+    label: 'GOAT 1:1',
+    mode: 'quality',
+    cleanup: 'balanced',
+    recipe: { format: 'jpeg', quality: .9, maxEdge: 1200 },
+  },
+  'shein': {
+    ...fromScenePreset('marketplace'),
+    id: 'shein',
+    label: 'SHEIN 1:1',
+    mode: 'quality',
+    cleanup: 'balanced',
+    recipe: { format: 'jpeg', quality: .9, maxEdge: 1080 },
+  },
+  'temu': {
+    ...fromScenePreset('marketplace'),
+    id: 'temu',
+    label: 'TEMU 1:1',
+    mode: 'quality',
+    cleanup: 'balanced',
+    recipe: { format: 'jpeg', quality: .9, maxEdge: 1200 },
+  },
+  'aliexpress': {
+    ...fromScenePreset('marketplace'),
+    id: 'aliexpress',
+    label: 'ALIEXPRESS 1:1',
+    mode: 'quality',
+    cleanup: 'balanced',
+    recipe: { format: 'jpeg', quality: .9, maxEdge: 1200 },
+  },
+  'stockx': {
+    ...fromScenePreset('marketplace'),
+    id: 'stockx',
+    label: 'STOCKX 1:1',
+    mode: 'quality',
+    cleanup: 'balanced',
+    recipe: { format: 'jpeg', quality: .9, maxEdge: 1200 },
   },
   'transparent-max': {
     id: 'transparent-max',
