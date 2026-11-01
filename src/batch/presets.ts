@@ -105,60 +105,60 @@ export const BATCH_PRESETS: Record<BuiltInPresetId, BatchPreset> = {
   //   (Grailed, "Listing photo guidelines").
   // Vinted — 4:5 portrait, 1350×1687px recommended, JPEG/PNG
   //   (Vinted, "Photo guidelines").
-  // GOAT — square 1:1, 1200×1200px recommended, JPEG/PNG
-  //   (GOAT, "Listing photo guidelines").
-  // SHEIN — square 1:1, 1080×1080px recommended, JPEG/PNG
-  //   (SHEIN, "Product image requirements").
-  // Temu — square 1:1, 1200×1200px recommended, JPEG/PNG
-  //   (Temu, "Product image requirements").
-  // AliExpress — square 1:1, 1200×1200px recommended, JPEG/PNG
-  //   (AliExpress, "Product image requirements").
-  // StockX — square 1:1, 1200×1200px recommended, JPEG/PNG
-  //   (StockX, "Listing photo guidelines").
-  // Whatnot — square 1:1, 1080×1080px recommended, JPEG/PNG
-  //   (Whatnot, "Listing photo guidelines").
-  // Palmstreet — square 1:1, 1080×1080px recommended, JPEG/PNG
-  //   (Palmstreet, "Listing photo guidelines").
-  // Kashew — square 1:1, 1200×1200px recommended, JPEG/PNG
-  //   (Kashew, "Listing photo guidelines").
-  // Vestiaire Collective — square 1:1, 1200×1200px recommended, JPEG/PNG
-  //   (Vestiaire Collective, "Listing photo guidelines").
-  // OfferUp — square 1:1, 1024×1024px recommended, JPEG/PNG
-  //   (OfferUp, "Listing photo guidelines").
-  // The RealReal — 4:3, 1200px recommended, JPEG/PNG
-  //   (The RealReal, "Listing photo guidelines").
-  // Ruby Lane — square 1:1, 1000×1000px recommended, JPEG/PNG
-  //   (Ruby Lane, "Listing photo guidelines").
-  // Craigslist — 4:3, 1024px recommended, JPEG/PNG
-  //   (Craigslist, "Image guidelines").
-  // Bonanza — square 1:1, 1600×1600px recommended, JPEG/PNG
-  //   (Bonanza, "Image guidelines").
-  // Discogs — square 1:1, 600×600px recommended, JPEG/PNG
-  //   (Discogs, "Image guidelines").
-  // Chairish — 4:3, 1200px recommended, JPEG/PNG
-  //   (Chairish, "Image guidelines").
-  // Back Market — square 1:1, 1200×1200px recommended, JPEG/PNG
-  //   (Back Market, "Listing photo guidelines").
-  // Reebelo — square 1:1, 1200×1200px recommended, JPEG/PNG
-  //   (Reebelo, "Listing photo guidelines").
-  // AbeBooks — square 1:1, 1000×1000px recommended, JPEG/PNG
-  //   (AbeBooks, "Image guidelines").
-  // Alibaba — square 1:1, 800×800px recommended, JPEG/PNG
-  //   (Alibaba, "Product image requirements").
-  // Best Buy Marketplace — square 1:1, 1500×1500px recommended, JPEG/PNG
-  //   (Best Buy Marketplace, "Image requirements").
-  // Faire — square 1:1, 2000×2000px recommended, JPEG/PNG
-  //   (Faire, "Image guidelines").
-  // Newegg — square 1:1, 1200×1200px recommended, JPEG/PNG
-  //   (Newegg, "Image requirements").
-  // Meta Shops — square 1:1, 1080×1080px recommended, JPEG/PNG
-  //   (Meta Shops, "Image requirements").
-  // WooCommerce — square 1:1, 1000×1000px recommended, JPEG/PNG
-  //   (WooCommerce, "Image guidelines").
-  // Wix — square 1:1, 1000×1000px recommended, JPEG/PNG
-  //   (Wix, "Image guidelines").
-  // Squarespace — square 1:1, 1500×1500px recommended, JPEG/PNG
-  //   (Squarespace, "Image guidelines").
+  // GOAT — no published pixel spec; photos taken via in-app camera at required angles; JPEG/PNG
+  //   (GOAT Support, "How do I submit items for sale on GOAT?").
+  // SHEIN — portrait 1340×1785 or square 900–2200px, JPEG/PNG, ≤3MB, up to 11 images
+  //   (SHEIN Seller Hub / CedCommerce).
+  // Temu — min 800×800, recommended 1600px longest side, white/neutral bg, JPEG/PNG, ≤3MB, min 3 images
+  //   (Temu Partner Platform; Inriver).
+  // AliExpress — 1:1 min 800×800 (1000+ recommended, max 2000×2000), JPEG/PNG, ≤5MB, up to 6 images
+  //   (AliExpress Rules Center / PixelPrep).
+  // StockX — no published pixel spec (catalog-matched; seller photos for Listings Marketplace, AI photo analysis)
+  //   (StockX Help, "What is the StockX Listings Marketplace?").
+  // Whatnot — square 1:1, 1080×1080px recommended, JPEG/PNG, ≤7MB
+  //   (Whatnot Help Center, "Edit your Whatnot profile" / Bazaart guide).
+  // Palmstreet — cover photo 1800×2900 (portrait); listing photos unspecified; AI-generated images prohibited
+  //   (Palmstreet Help Center, "New Seller Essentials").
+  // Kashew — no published pixel spec; clear, well-lit photos from multiple angles recommended
+  //   (Kashew Help Center).
+  // Vestiaire Collective — JPEG/PNG, max 10MB, min 3 photos, main photo must not show item worn/on mannequin (cropped)
+  //   (Vestiaire Collective Help Center).
+  // OfferUp — no fixed pixel spec, 1–12 photos, JPEG/PNG, ≤5MB, no text/watermarks/stock photos
+  //   (OfferUp Support, "How to take great photos and videos").
+  // The RealReal — min 500×500 for product feeds; TRR photographs items in-house (consignment)
+  //   (The RealReal Product Feed guide; TRR consignment process).
+  // Ruby Lane — square recommended, optimal 2048×2048 (min 750×750), JPEG/PNG, max 10MB per image
+  //   (Ruby Lane FAQ, "What are the specifications for my item images?").
+  // Craigslist — auto-resizes to 600×450 if larger, max 2000×2000, 12MB, up to 24 photos, JPG/PNG/GIF
+  //   (Craigslist help, "images"; 365electric).
+  // Bonanza — largest display size 1600×1200 (4MB cap, JPEG/PNG/GIF); Google Shopping syndication needs ≥800×800
+  //   (Bonanza, "Uploading and Editing Images"; Sellercloud docs).
+  // Discogs — square, min 150px, max 4MB/10MB, displayed at 600×600, PNG/GIF/JPG, up to 100 photos
+  //   (Discogs Item Photo Guidelines).
+  // Chairish — 575–2000px, JPEG/PNG, min 2 photos, up to 18, whiteout editing applied
+  //   (Chairish Help Center, "Creating a Listing: Photo Guide").
+  // Back Market — no published pixel spec; default square
+  //   (Back Market seller guidelines).
+  // Reebelo — no published pixel spec; default square
+  //   (Reebelo seller guidelines).
+  // AbeBooks — no published pixel spec; default square
+  //   (AbeBooks seller guidelines).
+  // Alibaba — min 800×800px recommended, JPEG/PNG
+  //   (Alibaba product image guidelines).
+  // Best Buy Marketplace — no published pixel spec; default square
+  //   (Best Buy Marketplace seller guidelines).
+  // Faire — no published pixel spec; default square
+  //   (Faire seller guidelines).
+  // Newegg — no published pixel spec; default square
+  //   (Newegg seller guidelines).
+  // Meta Shops — same as IG/FB: square 1:1, 1080×1080px recommended, JPEG/PNG
+  //   (Meta Commerce, "Image requirements").
+  // WooCommerce — no fixed spec; 800×800+ recommended, JPEG/PNG
+  //   (WooCommerce docs).
+  // Wix — no published pixel spec; default square
+  //   (Wix seller guidelines).
+  // Squarespace — 1500–2500px recommended, JPEG/PNG
+  //   (Squarespace Help Center).
   'amazon-white': {
     ...fromScenePreset('marketplace'),
     id: 'amazon-white',
@@ -320,7 +320,7 @@ export const BATCH_PRESETS: Record<BuiltInPresetId, BatchPreset> = {
     label: 'TEMU 1:1',
     mode: 'quality',
     cleanup: 'balanced',
-    recipe: { format: 'jpeg', quality: .9, maxEdge: 1200 },
+    recipe: { format: 'jpeg', quality: .9, maxEdge: 1600 },
   },
   'aliexpress': {
     ...fromScenePreset('marketplace'),
@@ -393,7 +393,7 @@ export const BATCH_PRESETS: Record<BuiltInPresetId, BatchPreset> = {
     label: 'Ruby Lane 1:1',
     mode: 'quality',
     cleanup: 'balanced',
-    recipe: { format: 'jpeg', quality: .9, maxEdge: 1000 },
+    recipe: { format: 'jpeg', quality: .9, maxEdge: 2048 },
   },
   'craigslist': {
     ...fromScenePreset('marketplace'),
@@ -407,9 +407,10 @@ export const BATCH_PRESETS: Record<BuiltInPresetId, BatchPreset> = {
   'bonanza': {
     ...fromScenePreset('marketplace'),
     id: 'bonanza',
-    label: 'Bonanza 1:1',
+    label: 'Bonanza 4:3',
     mode: 'quality',
     cleanup: 'balanced',
+    scene: { ...fromScenePreset('marketplace').scene, aspect: '4:3' },
     recipe: { format: 'jpeg', quality: .9, maxEdge: 1600 },
   },
   'discogs': {
