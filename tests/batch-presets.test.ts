@@ -50,16 +50,14 @@ describe('built-in batch presets', () => {
 
   describe('combined presets (cutout tier + scene + bundled export recipe)', () => {
     it('bundle documented marketplace recipes that override the shared export settings', () => {
-      expect(BATCH_PRESETS['amazon-white']).toMatchObject({ label: 'Amazon white 2K', mode: 'quality', cleanup: 'balanced', cutout: true, recipe: { format: 'jpeg', quality: .9, maxEdge: 2048 }, scene: { aspect: '1:1' }, backdrop: { kind: 'color', color: '#ffffff' } });
-      expect(BATCH_PRESETS['ebay-white']).toMatchObject({ label: 'eBay white 1600', mode: 'quality', cleanup: 'balanced', recipe: { format: 'jpeg', quality: .9, maxEdge: 1600 } });
+      expect(BATCH_PRESETS['white-square-2k']).toMatchObject({ label: 'White square 2K', mode: 'quality', cleanup: 'balanced', cutout: true, recipe: { format: 'jpeg', quality: .9, maxEdge: 2048 }, scene: { aspect: '1:1' }, backdrop: { kind: 'color', color: '#ffffff' } });
+      expect(BATCH_PRESETS['white-square-1.6k']).toMatchObject({ label: 'White square 1.6K', mode: 'quality', cleanup: 'balanced', recipe: { format: 'jpeg', quality: .9, maxEdge: 1600 } });
       expect(BATCH_PRESETS['transparent-max']).toMatchObject({ label: 'Transparent PNG · Max', mode: 'quality', cleanup: 'balanced', backdrop: { kind: 'none' }, recipe: { format: 'png', quality: 1, maxEdge: 2048 } });
-      expect(BATCH_PRESETS['shopify-white']).toMatchObject({ label: 'Shopify white 2K', mode: 'quality', cleanup: 'balanced', recipe: { format: 'jpeg', quality: .9, maxEdge: 2048 }, scene: { aspect: '1:1' }, backdrop: { kind: 'color', color: '#ffffff' } });
-      expect(BATCH_PRESETS['etsy-white']).toMatchObject({ label: 'Etsy white 2K', mode: 'quality', cleanup: 'balanced', recipe: { format: 'jpeg', quality: .9, maxEdge: 2048 } });
-      expect(BATCH_PRESETS['walmart-white']).toMatchObject({ label: 'Walmart white 2200', mode: 'quality', cleanup: 'balanced', recipe: { format: 'jpeg', quality: .9, maxEdge: 2200 } });
+      expect(BATCH_PRESETS['white-square-2200']).toMatchObject({ label: 'White square 2.2K', mode: 'quality', cleanup: 'balanced', recipe: { format: 'jpeg', quality: .9, maxEdge: 2200 } });
     });
 
     it('fingerprint cutout settings so stored mattes are only reused when they match', () => {
-      const base = BATCH_PRESETS['amazon-white'];
+      const base = BATCH_PRESETS['white-square-2k'];
       const key = cutoutKey(base, 2178, 1788);
       expect(cutoutKey(base, 2178, 1788)).toBe(key);
       expect(cutoutKey({ ...base, mode: 'fast' }, 2178, 1788)).not.toBe(key);
@@ -69,7 +67,7 @@ describe('built-in batch presets', () => {
     });
 
     it('keep the subject inside the frame like every other preset', () => {
-      for (const id of ['amazon-white', 'ebay-white', 'transparent-max'] as const) {
+      for (const id of ['white-square-2k', 'white-square-1.6k', 'transparent-max'] as const) {
         const p = placeSubject({ width: 1200, height: 900 }, { left: 100, top: 50, width: 900, height: 800 }, BATCH_PRESETS[id].scene);
         expect(p.subject.left).toBeGreaterThanOrEqual(0);
         expect(p.subject.top).toBeGreaterThanOrEqual(0);
@@ -79,11 +77,11 @@ describe('built-in batch presets', () => {
     });
 
     it('describe their quality tier and say they override the export settings', () => {
-      const hint = presetDescription(BATCH_PRESETS['amazon-white']);
+      const hint = presetDescription(BATCH_PRESETS['white-square-2k']);
       expect(hint).toContain('Quality 1024 cutout with balanced edges');
       expect(hint).toContain('Exports JPEG · 90% · 2K');
       expect(hint).toContain('overrides the export settings above');
-      const ebay = presetDescription(BATCH_PRESETS['ebay-white']);
+      const ebay = presetDescription(BATCH_PRESETS['white-square-1.6k']);
       expect(ebay).toContain('1600px');
       expect(presetDescription(BATCH_PRESETS['transparent-max'])).toMatch(/transparen/i);
     });
