@@ -1,12 +1,12 @@
 import { inputIssue, optimizeBatch, optimizeImage, type ImageResult, type OptimizeOptions, type OutputFormat } from './engine';
 import { initEditor } from './editor/controller';
 import { studioEdge } from './editor/tools';
-import { builtInPreset, presetDescription, presetFromLook, templateToPreset, type BatchPreset } from './batch/presets';
+import { builtInPreset, cutoutKey, presetDescription, presetFromLook, templateToPreset, type BatchPreset } from './batch/presets';
 import { presetImage, type PresetImageResult } from './batch/run';
 import { acknowledgeBgRemoval, BG_REMOVAL_NOTICE, hasAcknowledgedBgRemoval } from './bgremove';
 import { deleteProject, getProject, listProjects, putProject, deleteTemplate, listTemplates, putTemplate, getQueue, putQueue } from './storage/idb';
 import { toQueueRecord } from './storage/queue';
-import type { StoredProject } from './editor/projects';
+import type { StoredProject, StoredProjectData } from './editor/projects';
 import { templateValue, templateIdFromValue, type StoredTemplate } from './editor/templates';
 import { SamEngine, type SamCandidates } from './ai/sam-engine';
 import { InpaintEngine } from './ai/inpaint-engine';
@@ -55,6 +55,9 @@ type Row = {
   cleanupMask?: CleanupMask;
   cleanupPending?: { rgba: Uint8ClampedArray };
   cleanupBusy?: boolean;
+  /** In-session Studio state of this row (accepted AI layers, adjustments, crop, scene, undo history),
+      captured when another row is opened so returning to this row restores it. */
+  studioProject?: StoredProjectData;
 };
 
 const $ = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
@@ -65,6 +68,8 @@ const presetSelect = $('#batch-preset-select') as HTMLSelectElement, presetHint 
 const saveProjectButton = $('#save-project') as HTMLButtonElement, projectNameInput = $('#project-name') as HTMLInputElement, projectList = $('#project-list');
 const clearQueueButton = $('#clear-queue') as HTMLButtonElement;
 let currentProjectId: string | null = null;
+/** Queue row currently open in Studio; `null` when the editor shows nothing tied to a row. */
+let editingIndex: number | null = null;
 let templateCache: StoredTemplate[] = [];
 const rows: Row[] = []; let controller: AbortController | undefined;
 const editor = initEditor();
@@ -155,6 +160,18 @@ function showRowProgress(row: Row, index: number, show: boolean) {
   if (progressEl) progressEl.hidden = !show;
 }
 
+/** Re-renders the queue card so state changes surface in the tool panel (e.g. the Accept/Reject
+    buttons that only exist in the markup while a preview is showing) without clobbering the
+    on-screen preview thumb that updateRowThumb installed directly. */
+function rerenderRowPreservingThumb(row: Row, index: number) {
+  const previewSrc = queue.querySelector<HTMLImageElement>(`.image-card:nth-child(${index + 1}) .thumb img`)?.src;
+  render();
+  if (previewSrc) {
+    const img = queue.querySelector<HTMLImageElement>(`.image-card:nth-child(${index + 1}) .thumb img`);
+    if (img) img.src = previewSrc;
+  }
+}
+
 function setThumbInteractive(row: Row, index: number, interactive: boolean) {
   const card = queue.querySelector<HTMLElement>(`.image-card:nth-child(${index + 1})`);
   if (!card) return;
@@ -171,11 +188,16 @@ async function recomposeRowWithNewMatte(row: Row, index: number, matte: Float32A
   if (!preset) return;
   const runRecipe = effectiveRecipe(preset, recipe());
   const engine = editor.removalEngine();
+  // presetImage only honours a supplied matte when its key matches the run's cutout key; the matte
+  // is computed at the photo's natural size, so derive the key (and re-encode) from those dims.
+  const natural = await loadImage(row.preview);
+  const naturalWidth = natural.naturalWidth || row.result?.width || 1024;
+  const naturalHeight = natural.naturalHeight || row.result?.height || naturalWidth;
 
   const result = await presetImage(row.file, preset, engine, { format: runRecipe.format, quality: runRecipe.quality, maxEdge: runRecipe.maxEdge }, {
     signal: controller?.signal,
     onStage: label => setRowStatus(row, index, label),
-    reuse: { blob: await fetch(await matteToUrl(matte, row.result?.width ?? 1024, row.result?.height ?? 1024, u => u)).then(r => r.blob()), key: layerKey(row.file) }
+    reuse: { blob: await fetch(await matteToUrl(matte, naturalWidth, naturalHeight, u => u)).then(r => r.blob()), key: cutoutKey(preset, naturalWidth, naturalHeight) }
   });
   row.result = result;
   row.recipe = runRecipe;
@@ -222,6 +244,10 @@ async function openRefineTool(row: Row, index: number) {
   row.refineSession = {
     key: layerKey(row.file, row.matte?.key),
     baseMatte: new Float32Array(matte),
+    // Seed the working matte from the row's cutout: showRefineCandidate and acceptRefine both
+    // read session.matte, and without a seed the first preview silently no-ops (the Accept
+    // button renders but acceptRefine returns before applying anything).
+    matte: new Float32Array(matte),
     rgba,
     points: [],
     pick: 0,
@@ -264,6 +290,7 @@ async function refineClick(row: Row, index: number, x: number, y: number, exclud
     row.aiStage = 'preview';
     showRowProgress(row, index, false);
     setThumbInteractive(row, index, true);
+    rerenderRowPreservingThumb(row, index);
     syncRowActions(row, index);
   }
 }
@@ -457,6 +484,7 @@ async function runCleanup(row: Row, index: number) {
   } finally {
     row.cleanupBusy = false;
     showRowProgress(row, index, false);
+    rerenderRowPreservingThumb(row, index);
     syncRowActions(row, index);
   }
 }
@@ -615,8 +643,8 @@ function render() {
   <p class="tool-status">${inPreview ? 'Click Accept to keep, Reject to discard, or click again to refine.' : 'Click the photo to add or remove areas.'}</p>
   <div class="tool-progress" hidden><div></div></div>
   <div class="tool-actions">
-    ${inPreview ? `<button class="primary" data-ai-accept>Accept</button><button data-ai-reject>Reject</button>` : ''}
-    ${row.refineSession?.candidates && row.refineSession.candidates.order.length > 1 ? `<button data-ai-alt>Try another</button>` : ''}
+    ${inPreview ? `<button class="primary" data-ai-accept="${i}">Accept</button><button data-ai-reject="${i}">Reject</button>` : ''}
+    ${row.refineSession?.candidates && row.refineSession.candidates.order.length > 1 ? `<button data-ai-alt="${i}">Try another</button>` : ''}
   </div>
 </div>`;
       } else if (inCleanup) {
@@ -633,9 +661,9 @@ function render() {
   <p class="tool-status">${inPreview ? 'Click Accept to keep, Reject to discard, or paint more.' : 'Paint over objects to remove. Then press Remove.'}</p>
   <div class="tool-progress" hidden><div></div></div>
   <div class="tool-actions">
-    <button data-ai-run ${!row.cleanupMask?.painted ? 'disabled' : ''}>Remove</button>
-    <button data-ai-clear ${!row.cleanupMask?.painted ? 'disabled' : ''}>Clear paint</button>
-    ${inPreview ? `<button class="primary" data-ai-accept>Accept</button><button data-ai-reject>Reject</button>` : ''}
+    <button data-ai-run="${i}" ${!row.cleanupMask?.painted ? 'disabled' : ''}>Remove</button>
+    <button data-ai-clear="${i}" ${!row.cleanupMask?.painted ? 'disabled' : ''}>Clear paint</button>
+    ${inPreview ? `<button class="primary" data-ai-accept="${i}">Accept</button><button data-ai-reject="${i}">Reject</button>` : ''}
   </div>
 </div>`;
       }
@@ -661,7 +689,7 @@ function add(files: FileList | File[]) {
   const candidates = Array.from(files);
   const allowed = candidates.filter(file => !inputIssue(file));
   const rejected = candidates.map(inputIssue).find(Boolean);
-  if (allowed.length && !rows.length) editor.load(allowed[0]);
+  if (allowed.length && !rows.length) { editor.load(allowed[0]); editingIndex = 0; }
   if (allowed.length) { exportImage.disabled = false; saveProjectButton.disabled = false; saveTemplateButton.disabled = false; }
   currentProjectId = null;
   allowed.forEach(file => { rows.push({ file, preview: URL.createObjectURL(file) }); });
@@ -682,6 +710,7 @@ async function restoreQueue() {
     rows.push({ file, preview: URL.createObjectURL(file), preset: row.preset ?? undefined, recipe: row.recipe ? { ...row.recipe } : undefined, error: row.error ?? undefined, result: row.result ? { ...row.result } : undefined, matte: row.matte ? { ...row.matte } : undefined });
   }
   editor.load(rows[0].file);
+  editingIndex = 0;
   exportImage.disabled = false;
   saveProjectButton.disabled = false;
   saveTemplateButton.disabled = false;
@@ -848,22 +877,46 @@ quickMode.addEventListener('click', () => showExperience('quick'));
 studioMode.addEventListener('click', () => showExperience('studio'));
 exportImage.addEventListener('click', exportEdited);
 process.addEventListener('click', run);
+/** Parks the photo currently open in Studio on its queue row so returning to it later restores
+    everything (accepted AI layers, adjustments, crop, scene, undo history) in this session.
+    Explicit Projects remain available for saving and reopening across sessions. */
+const stashEditorState = async () => {
+  const index = editingIndex;
+  if (index === null) return;
+  const row = rows[index];
+  if (!row || !editor.hasPhoto() || editor.pendingPreview() || editor.blocked()) return;
+  const project = await editor.captureProject();
+  // Rows can change while the blobs are being fetched; only store into the same row.
+  if (project && rows[index] === row) row.studioProject = project;
+};
 cancel.addEventListener('click', () => controller?.abort());
 presetSelect.addEventListener('change', () => { if (presetSelect.value === 'current' && !editor.hasPhoto()) { presetSelect.value = 'none'; status.textContent = 'Open a photo in Photo Studio first; its setup can then be applied to the queue.'; } syncPresetUi(); render(); });
 presetAckButton.addEventListener('click', () => { acknowledgeBgRemoval(); editor.refreshGates(); syncPresetUi(); status.textContent = 'AI background removal is enabled for this browser. Press "Cut out & export batch" to run it on the queue.'; });
 
-queue.addEventListener('click', event => {
+queue.addEventListener('click', async event => {
   const target = event.target as HTMLElement;
   const editIndex = Number(target.dataset.edit);
-  if (!Number.isNaN(editIndex) && rows[editIndex]) { editor.load(rows[editIndex].file); exportImage.disabled = false; saveProjectButton.disabled = false; saveTemplateButton.disabled = false; currentProjectId = null; showExperience('studio'); showPanel('adjust'); status.textContent = `Editing ${rows[editIndex].file.name}.`; return; }
+  if (!Number.isNaN(editIndex) && rows[editIndex]) {
+    if (editIndex === editingIndex && editor.hasPhoto()) { showExperience('studio'); showPanel('adjust'); return; }
+    // Park the photo that is currently open on its own row before opening the next one, so every
+    // row keeps its own in-progress Studio state (edits are only lost by an explicit reset).
+    await stashEditorState();
+    editingIndex = editIndex;
+    const saved = rows[editIndex].studioProject;
+    if (saved) { void editor.applyProject(saved).then(ok => { if (!ok) editor.load(rows[editIndex].file); }); }
+    else editor.load(rows[editIndex].file);
+    exportImage.disabled = false; saveProjectButton.disabled = false; saveTemplateButton.disabled = false; currentProjectId = null; showExperience('studio'); showPanel('adjust');
+    status.textContent = saved ? `Editing ${rows[editIndex].file.name}. Your earlier edits are still here.` : `Editing ${rows[editIndex].file.name}.`;
+    return;
+  }
   const retryIndex = Number(target.closest<HTMLElement>('[data-retry]')?.dataset.retry);
   if (!Number.isNaN(retryIndex) && rows[retryIndex]) { void runOne(rows[retryIndex]); return; }
   const reprocessIndex = Number(target.closest<HTMLElement>('[data-reprocess]')?.dataset.reprocess);
   if (!Number.isNaN(reprocessIndex) && rows[reprocessIndex]) { if (controller) { status.textContent = 'A batch is running — cancel it or wait before reprocessing a single photo.'; return; } void runOne(rows[reprocessIndex]); return; }
   const copyIndex = Number(target.closest<HTMLElement>('[data-copy]')?.dataset.copy);
-  if (!Number.isNaN(copyIndex) && rows[copyIndex]) { if (controller) { status.textContent = 'A batch is running — cancel it or wait before copying a photo.'; return; } const source = rows[copyIndex]; rows.splice(copyIndex + 1, 0, { file: source.file, preview: URL.createObjectURL(source.file), matte: source.matte }); persistQueue(); render(); status.textContent = `Copied ${source.file.name}. Process each copy with a different preset to compare them side by side.`; return; }
+  if (!Number.isNaN(copyIndex) && rows[copyIndex]) { if (controller) { status.textContent = 'A batch is running — cancel it or wait before copying a photo.'; return; } const source = rows[copyIndex]; rows.splice(copyIndex + 1, 0, { file: source.file, preview: URL.createObjectURL(source.file), matte: source.matte }); if (editingIndex !== null && editingIndex >= copyIndex + 1) editingIndex += 1; persistQueue(); render(); status.textContent = `Copied ${source.file.name}. Process each copy with a different preset to compare them side by side.`; return; }
   const removeIndex = Number(target.closest<HTMLElement>('[data-remove]')?.dataset.remove);
-  if (!Number.isNaN(removeIndex) && rows[removeIndex]) { if (controller) { status.textContent = 'A batch is running — cancel it or wait before removing a photo.'; return; } URL.revokeObjectURL(rows[removeIndex].preview); rows.splice(removeIndex, 1); persistQueue(); render(); status.textContent = 'Removed from the queue. Original files are untouched.'; return; }
+  if (!Number.isNaN(removeIndex) && rows[removeIndex]) { if (controller) { status.textContent = 'A batch is running — cancel it or wait before removing a photo.'; return; } URL.revokeObjectURL(rows[removeIndex].preview); rows.splice(removeIndex, 1); if (editingIndex !== null) { if (editingIndex === removeIndex) editingIndex = null; else if (editingIndex > removeIndex) editingIndex -= 1; } persistQueue(); render(); status.textContent = 'Removed from the queue. Original files are untouched.'; return; }
   const index = Number(target.dataset.download);
   if (!Number.isNaN(index) && rows[index]?.result) download(rows[index].result!.blob, rows[index].result!.filename);
 
@@ -990,7 +1043,7 @@ templateList.addEventListener('click', async event => {
   }
 });
 
-clearQueueButton.addEventListener('click', () => { rows.forEach(row => { URL.revokeObjectURL(row.preview); }); rows.length = 0; persistQueue(); render(); status.textContent = 'Queue cleared. Add images to begin.'; });
+clearQueueButton.addEventListener('click', () => { rows.forEach(row => { URL.revokeObjectURL(row.preview); }); rows.length = 0; editingIndex = null; persistQueue(); render(); status.textContent = 'Queue cleared. Add images to begin.'; });
 
 saveProjectButton.addEventListener('click', async () => {
   if (editor.pendingPreview()) { status.textContent = 'Accept or reject the AI preview before saving.'; return; }
@@ -1017,6 +1070,7 @@ projectList.addEventListener('click', async event => {
     const stored = await getProject(openId);
     if (!stored) { status.textContent = 'That project could not be read in this browser.'; return; }
     if (editor.pendingPreview()) { status.textContent = 'Accept or reject the AI preview before opening another project.'; return; }
+    editingIndex = null;
     const opened = await editor.applyProject(stored.data);
     if (!opened) { status.textContent = 'That project could not be opened.'; return; }
     currentProjectId = stored.id;

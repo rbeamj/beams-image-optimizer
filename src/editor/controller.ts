@@ -926,6 +926,8 @@ export function initEditor() {
     /** True while a Magic Click or cleanup preview awaits Accept/Reject. */
     pendingPreview: () => previewOverlay !== undefined,
     hasPhoto: () => !!image,
+    /** True while an operation (crop frame, cutout, enhance) is running and the state is not stashing. */
+    blocked: () => !!cropFrame || removing || enhancing,
     /** One shared engine: the batch runner reuses the Studio's warm model sessions instead of doubling GPU memory. */
     removalEngine: () => removalEngine,
     refreshGates: () => { syncBgrGate(); syncEnhanceGate(); },
