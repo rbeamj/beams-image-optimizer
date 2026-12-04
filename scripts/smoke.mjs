@@ -295,6 +295,29 @@ const HELPERS = `
       await window.__s.sleep(300);
       return { names: window.__s.queueNames() };
     },
+    addNamedPhoto: async (name, size, bg) => {
+      const c = document.createElement('canvas'); c.width = size; c.height = size;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = bg; ctx.fillRect(0, 0, size, size);
+      ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(size / 2, size / 2, size * 0.25, 0, Math.PI * 2); ctx.fill();
+      const blob = await new Promise(res => c.toBlob(res, 'image/png'));
+      const dt = new DataTransfer();
+      dt.items.add(new File([blob], name, { type: 'image/png' }));
+      const input = document.querySelector('#file-input');
+      input.files = dt.files;
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+      await window.__s.waitFor(() => [...document.querySelectorAll('#queue .image-card strong')].some(e => e.textContent === name), 30000);
+      return window.__s.queueNames();
+    },
+    /** Opens a queue row through the normal Edit action and waits until it is the editor's photo. */
+    editRow: async (name) => {
+      const card = [...document.querySelectorAll('#queue .image-card')].find(c => c.querySelector('strong').textContent === name);
+      card.querySelector('[data-edit]').click();
+      await window.__s.waitFor(() => document.querySelector('#editor-file').textContent === name, 30000);
+      await window.__s.sleep(400);
+      return { title: document.querySelector('#editor-file').textContent, exposure: document.querySelector('#edit-exposure-value').textContent };
+    },
+    rowResults: () => window.__batch.rows().map(r => ({ name: r.name, bytes: r.result?.bytes ?? 0 })),
   };
   'smoke-helpers-ready'
 `;
@@ -494,6 +517,39 @@ async function main() {
     check('queue: outcomes preserved on restore', !!restoredGood?.done && !!restoredGood?.download && !!restoredBroken?.retry, JSON.stringify({ good: restoredGood, broken: restoredBroken }));
     const cleared = await cdp.evaluate(`window.__s.clearQueue()`);
     check('queue: cleared', (await cdp.evaluate(`window.__s.queueCards()`)).length === 0, String(cleared));
+
+    // 13 — Studio row round trip: switching queue rows must keep each photo's own accepted edits
+    // (adjustments, scene, crop, cutout layers, undo history) and its processed row outcome, so a
+    // photo's export is byte-identical after switching away and back. Runs on Quick Optimize
+    // results only — no model downloads or GPU required; the real-model accept path is verified
+    // separately against Edge + WebGPU.
+    await cdp.evaluate(`window.__s.addNamedPhoto('roundtrip-a.png', 64, '#8e44ad')`);
+    await cdp.evaluate(`window.__s.addNamedPhoto('roundtrip-b.png', 64, '#d35400')`);
+    await cdp.evaluate(`window.__s.waitFor(() => document.querySelector('#editor-file').textContent === 'roundtrip-a.png', 30000)`);
+    const rtStatus = await cdp.evaluate(`window.__s.processQueue()`);
+    const rtRowsBefore = await cdp.evaluate(`window.__s.rowResults()`);
+    check('roundtrip: quick optimize completes for both rows', /Batch complete/.test(rtStatus) && rtRowsBefore.length === 2, rtStatus);
+    check('roundtrip: both rows carry processed outcomes', rtRowsBefore.length === 2 && rtRowsBefore.every(r => r.bytes > 0), JSON.stringify(rtRowsBefore));
+    await cdp.evaluate(`window.__s.waitFor(() => !document.querySelector('#studio-workspace').hidden, 10000).catch(() => {})`);
+    await cdp.evaluate(`window.__s.setExposure(30)`);
+    const rtA1 = await cdp.evaluate(`window.__s.exportBytes()`);
+    check('roundtrip: A accepted edit reaches its export', (rtA1?.len ?? 0) > 100, `${rtA1?.len} bytes`);
+    const openedB = await cdp.evaluate(`window.__s.editRow('roundtrip-b.png')`);
+    check('roundtrip: B opens without A\'s edits', openedB.title === 'roundtrip-b.png' && openedB.exposure === '0', JSON.stringify(openedB));
+    await cdp.evaluate(`window.__s.setExposure(-40)`);
+    const rtB1 = await cdp.evaluate(`window.__s.exportBytes()`);
+    check('roundtrip: B accepted edit reaches its export', (rtB1?.len ?? 0) > 100 && !bytesEqual(rtA1?.bytes, rtB1?.bytes), `${rtB1?.len} bytes`);
+    const backToA = await cdp.evaluate(`window.__s.editRow('roundtrip-a.png')`);
+    check('roundtrip: A restores its own accepted edit', backToA.title === 'roundtrip-a.png' && backToA.exposure === '+30', JSON.stringify(backToA));
+    const rtA2 = await cdp.evaluate(`window.__s.exportBytes()`);
+    check('roundtrip: A export byte-identical after switching away and back', bytesEqual(rtA1?.bytes, rtA2?.bytes), `${rtA1?.len} vs ${rtA2?.len} bytes`);
+    const backToB = await cdp.evaluate(`window.__s.editRow('roundtrip-b.png')`);
+    check('roundtrip: B restores its own accepted edit', backToB.title === 'roundtrip-b.png' && backToB.exposure === '-40', JSON.stringify(backToB));
+    const rtB2 = await cdp.evaluate(`window.__s.exportBytes()`);
+    check('roundtrip: B export byte-identical after switching away and back', bytesEqual(rtB1?.bytes, rtB2?.bytes), `${rtB1?.len} vs ${rtB2?.len} bytes`);
+    const rtRowsAfter = await cdp.evaluate(`window.__s.rowResults()`);
+    check('roundtrip: processed row outcomes unchanged by the switches', JSON.stringify(rtRowsBefore) === JSON.stringify(rtRowsAfter), JSON.stringify(rtRowsAfter));
+    await cdp.evaluate(`window.__s.clearQueue()`);
 
     // 10 — console
     check('console: no errors across the whole run', cdp.consoleErrors.length === 0, cdp.consoleErrors.slice(0, 3).join(' | '));
