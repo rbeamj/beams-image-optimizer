@@ -200,7 +200,13 @@ export function initEditor() {
     studio.requestRenderAll();
   };
   const resize = () => {
-    studio.setDimensions({ width: Math.max(1, stage.clientWidth), height: Math.max(1, stage.clientHeight) });
+    // The stage is inside the (initially hidden) studio workspace. While it is display:none its
+    // client box is 0x0; resizing the fabric canvas to max(1, 0) would leave a degenerate 1px-wide
+    // canvas that only a workspace round-trip used to recover. Skip hidden states instead — the
+    // ResizeObserver / window resize will fire again with real dimensions once the stage shows.
+    const w = stage.clientWidth, h = stage.clientHeight;
+    if (!w || !h) return;
+    studio.setDimensions({ width: w, height: h });
     if (image) layoutScene();
     studio.requestRenderAll();
     void updateComparison();
@@ -643,6 +649,12 @@ export function initEditor() {
 
   resize();
   new ResizeObserver(resize).observe(stage);
+  window.addEventListener('resize', resize);
+  // Backstop for Edge 158: the ResizeObserver can miss the workspace's hidden→visible
+  // transition when it collides with image decode, leaving the canvas at its default
+  // size until the next window resize. The attribute toggle always fires.
+  const workspace = stage.closest('.editor-shell');
+  if (workspace) new MutationObserver(resize).observe(workspace, { attributes: true, attributeFilter: ['hidden'] });
   (Object.entries(ids) as [keyof typeof ids, string][]).forEach(([key, id]) => {
     const input = document.querySelector<HTMLInputElement>(`#${id}`)!;
     input.addEventListener('input', () => { adjustments[key] = Number(input.value); setOutput(id, adjustments[key]); queuePreview(); });
