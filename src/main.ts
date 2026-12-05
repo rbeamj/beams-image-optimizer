@@ -1,4 +1,5 @@
 import { inputIssue, optimizeBatch, optimizeImage, type ImageResult, type OptimizeOptions, type OutputFormat } from './engine';
+import { forceEnhanceFailure, forcedEnhanceFailure } from './enhance/hooks';
 import { initEditor } from './editor/controller';
 import { studioEdge } from './editor/tools';
 import { builtInPreset, cutoutKey, presetDescription, presetFromLook, templateToPreset, type BatchPreset } from './batch/presets';
@@ -1124,6 +1125,7 @@ projectList.addEventListener('click', async event => {
   }
 });
 
+if (import.meta.env.DEV) Object.assign(window, { __enhanceHooks: { forceFailure: forceEnhanceFailure, forced: forcedEnhanceFailure } });
 if (import.meta.env.DEV) Object.assign(window, { __studio: { exportFile: () => editor.exportFile(), frame: () => editor.frame?.(), objects: () => editor.objects?.(), scene: () => editor.scene?.() }, __batch: { rows: () => rows.map(row => ({ name: row.file.name, preset: row.preset ?? null, error: row.error ?? null, result: row.result && { width: row.result.width, height: row.result.height, bytes: row.result.outputBytes, format: row.result.format, type: row.result.blob.type, timings: (row.result as { timings?: unknown }).timings ?? null, matteReused: (row.result as { matteReused?: boolean }).matteReused === true } })), file: async (index: number) => { const blob = rows[index]?.result?.blob; if (!blob) return null; const bytes = new Uint8Array(await blob.arrayBuffer()); let binary = ''; for (const byte of bytes) binary += String.fromCharCode(byte); return { type: blob.type, base64: btoa(binary) }; },
     // Smoke-test seam: gives a row the outcome of a completed cutout run — a lossless result plus an
     // all-white matte keyed like the real one — so the Cleanup Accept → download path can be driven

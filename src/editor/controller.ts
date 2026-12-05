@@ -73,6 +73,8 @@ export function initEditor() {
   const removalEngine = new RemovalEngine();
   /** Enhancement results keyed by source layer + target, so repeating a request reuses the earlier output. */
   const enhanceCache = new Map<string, { baseUrl: string; baselineUrl: string; width: number; height: number }>();
+  // Dev-test seam: lets the smoke suite clear the Enhance result cache so repeated runs reprocess.
+  if (import.meta.env.DEV) Object.assign(window, { __editorHooks: { ...(window as { __editorHooks?: object }).__editorHooks, clearEnhanceCache: () => enhanceCache.clear() } });
   const registerUrl = (url: string) => { generatedUrls.push(url); return url; };
   let crop: CropRect = { width: 0, height: 0, x: 0, y: 0 };
   let cropFrame: Rect | undefined;
