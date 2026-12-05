@@ -92,8 +92,14 @@ function getRowBaseUrl(row: Row): string {
   return row.result && row.matte ? row.matte.key ? URL.createObjectURL(row.matte.blob) : row.preview : row.preview;
 }
 
-async function loadRowRgba(row: Row): Promise<{ rgba: Uint8ClampedArray; width: number; height: number }> {
-  const url = getRowBaseUrl(row);
+/** The base the Cleanup tool edits: the row's current visible output — the accepted result, which
+ *  already contains any earlier accepted cleanups — falling back to the original preview. The matte
+ *  visualization getRowBaseUrl serves is for the Refine tool, whose edits flow through the matte. */
+function getRowVisibleBaseUrl(row: Row): string {
+  return row.result ? URL.createObjectURL(row.result.blob) : row.preview;
+}
+
+async function loadRowRgba(row: Row, url = getRowBaseUrl(row)): Promise<{ rgba: Uint8ClampedArray; width: number; height: number }> {
   const img = await loadImage(url);
   const { ctx } = context(img.naturalWidth, img.naturalHeight);
   ctx.drawImage(img, 0, 0, img.naturalWidth, img.naturalHeight);
@@ -208,16 +214,19 @@ async function recomposeRowWithNewMatte(row: Row, index: number, matte: Float32A
   persistQueue();
 }
 
-async function recomposeRowWithNewBase(row: Row, index: number) {
+async function recomposeRowWithNewBase(row: Row, index: number, baseFile?: File) {
   const preset = selectedPreset();
   if (!preset) return;
   const runRecipe = effectiveRecipe(preset, recipe());
   const engine = editor.removalEngine();
 
-  const result = await presetImage(row.file, preset, engine, { format: runRecipe.format, quality: runRecipe.quality, maxEdge: runRecipe.maxEdge }, {
+  const result = await presetImage(baseFile ?? row.file, preset, engine, { format: runRecipe.format, quality: runRecipe.quality, maxEdge: runRecipe.maxEdge }, {
     signal: controller?.signal,
     onStage: label => setRowStatus(row, index, label),
-    reuse: row.matte
+    reuse: row.matte,
+    // Savings and original dimensions stay honest: compare against the photo the user gave us, not
+    // the lossless PNG that carries the cleaned pixels.
+    source: baseFile && row.result ? { bytes: row.file.size, width: row.result.sourceWidth, height: row.result.sourceHeight } : undefined
   });
   row.result = result;
   row.recipe = runRecipe;
@@ -384,7 +393,7 @@ async function openCleanupTool(row: Row, index: number) {
   row.aiStage = 'idle';
   row.aiExpand = true;
 
-  const { rgba, width, height } = await loadRowRgba(row);
+  const { rgba, width, height } = await loadRowRgba(row, getRowVisibleBaseUrl(row));
   row.cleanupMask = await ensureCleanupMask(row, width, height);
   row.cleanupPending = undefined;
   row.cleanupBusy = false;
@@ -415,10 +424,18 @@ function cleanupStroke(row: Row, from: { x: number; y: number }, to: { x: number
   row.cleanupMask.ctx.strokeStyle = row.cleanupMask.ctx.fillStyle = 'rgb(255, 0, 90)';
   row.cleanupMask.ctx.lineCap = row.cleanupMask.ctx.lineJoin = 'round';
   row.cleanupMask.ctx.lineWidth = cleanupBrushRadius(row) * 2;
-  row.cleanupMask.ctx.beginPath();
-  row.cleanupMask.ctx.moveTo(from.x, from.y);
-  row.cleanupMask.ctx.lineTo(to.x, to.y);
-  row.cleanupMask.ctx.stroke();
+  if (from.x === to.x && from.y === to.y) {
+    // A click without a drag is a zero-length segment, which canvas stroke() skips entirely — deposit
+    // the brush as a filled disc so a single tap still paints.
+    row.cleanupMask.ctx.beginPath();
+    row.cleanupMask.ctx.arc(to.x, to.y, row.cleanupMask.ctx.lineWidth / 2, 0, Math.PI * 2);
+    row.cleanupMask.ctx.fill();
+  } else {
+    row.cleanupMask.ctx.beginPath();
+    row.cleanupMask.ctx.moveTo(from.x, from.y);
+    row.cleanupMask.ctx.lineTo(to.x, to.y);
+    row.cleanupMask.ctx.stroke();
+  }
   if (!erase) row.cleanupMask.painted = true;
   updateCleanupOverlay(row);
   syncRowActions(row, rows.indexOf(row));
@@ -466,11 +483,17 @@ async function runCleanup(row: Row, index: number) {
   syncRowActions(row, index);
 
   try {
-    const { rgba, width, height } = await loadRowRgba(row);
-    const result = await inpaint.inpaint(rgba, cleanupBits(row), width, height, (label, l, t) => {
+    const { rgba, width, height } = await loadRowRgba(row, getRowVisibleBaseUrl(row));
+    const onStatus = (label: string, l?: number, t?: number) => {
       setRowStatus(row, index, `${label}…${t ? ` ${Math.round(100 * (l ?? 0) / t)}%` : ''}`);
       setRowProgress(row, index, l ?? 0, t);
-    });
+    };
+    // Test seam: the smoke harness injects a deterministic inpaint so the Accept → download path can
+    // be exercised without the 28 MB MI-GAN download.
+    const hooks = (window as { __studioHooks?: { inpaint?: InpaintEngine['inpaint'] } }).__studioHooks;
+    const result = hooks?.inpaint
+      ? await hooks.inpaint(rgba, cleanupBits(row), width, height, onStatus)
+      : await inpaint.inpaint(rgba, cleanupBits(row), width, height, onStatus);
     showRowProgress(row, index, false);
 
     row.cleanupPending = { rgba: result.rgba };
@@ -497,16 +520,20 @@ async function acceptCleanup(row: Row, index: number) {
   syncRowActions(row, index);
 
   try {
-    const { width, height } = await loadRowRgba(row);
-    const baseUrl = await canvasToUrl(rgbaCanvas(row.cleanupPending.rgba as Uint8ClampedArray<ArrayBuffer>, width, height), u => u);
-    row.preview = baseUrl;
+    const { width, height } = await loadRowRgba(row, getRowVisibleBaseUrl(row));
+    const cleanedUrl = await canvasToUrl(rgbaCanvas(row.cleanupPending.rgba as Uint8ClampedArray<ArrayBuffer>, width, height), u => u);
+    // The accepted cleanup pixels become the recomposition base: presetImage re-composites them with
+    // the current matte and preset, so transparency, framing and earlier accepted edits survive and
+    // the export matches the preview. The source file is never touched.
+    const cleanedFile = new File([await fetch(cleanedUrl).then(response => response.blob())], row.file.name, { type: 'image/png' });
+    row.preview = cleanedUrl;
     row.cleanupPending = undefined;
     row.cleanupMask = undefined;
     row.aiTool = undefined;
     row.aiStage = 'idle';
     row.aiExpand = false;
 
-    await recomposeRowWithNewBase(row, index);
+    await recomposeRowWithNewBase(row, index, cleanedFile);
     setRowStatus(row, index, 'Cleanup applied. Click Cleanup to remove more.');
   } catch (error) {
     setRowStatus(row, index, `${(error as Error).message} Cleanup not applied.`);
@@ -958,11 +985,16 @@ queue.addEventListener('click', async event => {
       const rect = thumb.getBoundingClientRect();
       const clientX = (event as MouseEvent).clientX;
       const clientY = (event as MouseEvent).clientY;
-      const scaleX = rows[index].cleanupMask?.canvas.width ?? 1 / (rect.width || 1);
-      const scaleY = rows[index].cleanupMask?.canvas.height ?? 1 / (rect.height || 1);
+      // Map the click into mask coordinates the same way the drag path does — the mask exists here
+      // (openCleanupTool creates it before rendering the panel), so this must divide by the displayed
+      // thumb size: a bare canvas.width puts every dab outside the canvas and a click silently paints
+      // nothing.
+      const mask = rows[index].cleanupMask;
+      if (!mask) return;
+      const scaleX = mask.canvas.width / (rect.width || 1);
+      const scaleY = mask.canvas.height / (rect.height || 1);
       const x = Math.round((clientX - rect.left) * scaleX);
       const y = Math.round((clientY - rect.top) * scaleY);
-      if (!(rows[index].cleanupMask?.painted)) rows[index].cleanupMask = rows[index].cleanupMask ?? { canvas: document.createElement('canvas'), ctx: document.createElement('canvas').getContext('2d')!, key: '', painted: false };
       cleanupStroke(rows[index], { x, y }, { x, y });
       return;
     }
@@ -1092,7 +1124,32 @@ projectList.addEventListener('click', async event => {
   }
 });
 
-if (import.meta.env.DEV) Object.assign(window, { __studio: { exportFile: () => editor.exportFile(), frame: () => editor.frame?.(), objects: () => editor.objects?.(), scene: () => editor.scene?.() }, __batch: { rows: () => rows.map(row => ({ name: row.file.name, preset: row.preset ?? null, error: row.error ?? null, result: row.result && { width: row.result.width, height: row.result.height, bytes: row.result.outputBytes, format: row.result.format, type: row.result.blob.type, timings: (row.result as { timings?: unknown }).timings ?? null, matteReused: (row.result as { matteReused?: boolean }).matteReused === true } })), file: async (index: number) => { const blob = rows[index]?.result?.blob; if (!blob) return null; const bytes = new Uint8Array(await blob.arrayBuffer()); let binary = ''; for (const byte of bytes) binary += String.fromCharCode(byte); return { type: blob.type, base64: btoa(binary) }; } } });
+if (import.meta.env.DEV) Object.assign(window, { __studio: { exportFile: () => editor.exportFile(), frame: () => editor.frame?.(), objects: () => editor.objects?.(), scene: () => editor.scene?.() }, __batch: { rows: () => rows.map(row => ({ name: row.file.name, preset: row.preset ?? null, error: row.error ?? null, result: row.result && { width: row.result.width, height: row.result.height, bytes: row.result.outputBytes, format: row.result.format, type: row.result.blob.type, timings: (row.result as { timings?: unknown }).timings ?? null, matteReused: (row.result as { matteReused?: boolean }).matteReused === true } })), file: async (index: number) => { const blob = rows[index]?.result?.blob; if (!blob) return null; const bytes = new Uint8Array(await blob.arrayBuffer()); let binary = ''; for (const byte of bytes) binary += String.fromCharCode(byte); return { type: blob.type, base64: btoa(binary) }; },
+    // Smoke-test seam: gives a row the outcome of a completed cutout run — a lossless result plus an
+    // all-white matte keyed like the real one — so the Cleanup Accept → download path can be driven
+    // without running (or downloading) any cutout model. The matte covers the whole photo, so the
+    // recomposed result is the cleaned image itself and every pixel comparison stays deterministic.
+    seedResult: async (index: number) => {
+      const row = rows[index];
+      if (!row) return 'no such row';
+      const preset = selectedPreset();
+      if (!preset) return 'no preset selected';
+      const result = await optimizeImage(row.file, options());
+      const img = await loadImage(row.preview);
+      const { canvas } = context(img.naturalWidth, img.naturalHeight);
+      const ctx = canvas.getContext('2d')!;
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      const matteBlob = await new Promise<Blob>((resolve, reject) => canvas.toBlob(b => b ? resolve(b) : reject(new Error('The matte could not be encoded.')), 'image/png'));
+      row.result = { ...result, matteReused: true };
+      row.recipe = effectiveRecipe(preset, recipe());
+      row.preset = preset.label;
+      row.matte = { blob: matteBlob, key: cutoutKey(preset, canvas.width, canvas.height) };
+      refreshResultThumb(row);
+      render();
+      persistQueue();
+      return `seeded ${row.file.name} at ${canvas.width}x${canvas.height}`;
+    } } });
 
 updateControls(); syncPresetUi(); showExperience('quick');
 restoreQueue().catch(error => { status.textContent = `The saved queue could not be restored: ${(error as Error).message}`; });
