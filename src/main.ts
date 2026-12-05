@@ -831,7 +831,7 @@ async function runPresetBatch(preset: BatchPreset, activeRecipe: Recipe, signal:
   const seconds = ((performance.now() - started) / 1000).toFixed(1);
   status.textContent = signal.aborted
     ? `${preset.label}: cancelled after ${done} of ${rows.length}. Finished images are ready below.`
-    : `Batch complete with ${preset.label}: ${done} of ${rows.length} exported · ${runRecipe.format.toUpperCase()} · ${Math.round(runRecipe.quality * 100)}% · ${edge !== runRecipe.maxEdge ? '2200 (Studio limit)' : runRecipe.label} · ${seconds} s. Original files are untouched.`;
+    : `Batch complete with ${preset.label}: ${done} of ${rows.length} ready to download · ${runRecipe.format.toUpperCase()} · ${Math.round(runRecipe.quality * 100)}% · ${edge !== runRecipe.maxEdge ? '2200 (Studio limit)' : runRecipe.label} · ${seconds} s. Original files are untouched.`;
 }
 
 async function run() {
