@@ -47,7 +47,7 @@ function fitWithinCanvasBudget(subject: HTMLImageElement | HTMLCanvasElement, wi
   };
 }
 
-export async function presetImage(file: File, preset: BatchPreset, engine: RemovalEngine, recipe: PresetRecipe, options: { signal?: AbortSignal; onStage?: (label: string) => void; reuse?: StoredMatte } = {}): Promise<PresetImageResult> {
+export async function presetImage(file: File, preset: BatchPreset, engine: RemovalEngine, recipe: PresetRecipe, options: { signal?: AbortSignal; onStage?: (label: string) => void; reuse?: StoredMatte; /** Honest stats when the composition base is a derived file (e.g. an accepted cleanup) rather than the user's photo. */ source?: { bytes: number; width: number; height: number } } = {}): Promise<PresetImageResult> {
   checkAborted(options.signal);
   const started = performance.now();
   const url = URL.createObjectURL(file);
@@ -122,9 +122,9 @@ export async function presetImage(file: File, preset: BatchPreset, engine: Remov
     return {
       ...encoded,
       // Savings stay honest: compare the output against the photo the user gave us, not the intermediate PNG.
-      sourceBytes: file.size,
-      sourceWidth: photo.naturalWidth,
-      sourceHeight: photo.naturalHeight,
+      sourceBytes: options.source?.bytes ?? file.size,
+      sourceWidth: options.source?.width ?? photo.naturalWidth,
+      sourceHeight: options.source?.height ?? photo.naturalHeight,
       presetId: preset.id,
       presetLabel: preset.label,
       matte: storedMatte,

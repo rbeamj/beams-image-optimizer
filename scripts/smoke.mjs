@@ -18,7 +18,7 @@
 // (set CHROME_PATH if the default Windows location does not match). Run with `npm run smoke`.
 
 import { spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -295,6 +295,108 @@ const HELPERS = `
       await window.__s.sleep(300);
       return { names: window.__s.queueNames() };
     },
+    addNamedPhoto: async (name, size, bg) => {
+      const c = document.createElement('canvas'); c.width = size; c.height = size;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = bg; ctx.fillRect(0, 0, size, size);
+      ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(size / 2, size / 2, size * 0.25, 0, Math.PI * 2); ctx.fill();
+      const blob = await new Promise(res => c.toBlob(res, 'image/png'));
+      const dt = new DataTransfer();
+      dt.items.add(new File([blob], name, { type: 'image/png' }));
+      const input = document.querySelector('#file-input');
+      input.files = dt.files;
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+      await window.__s.waitFor(() => [...document.querySelectorAll('#queue .image-card strong')].some(e => e.textContent === name), 30000);
+      return window.__s.queueNames();
+    },
+    /** Opens a queue row through the normal Edit action and waits until it is the editor's photo. */
+    editRow: async (name) => {
+      const card = [...document.querySelectorAll('#queue .image-card')].find(c => c.querySelector('strong').textContent === name);
+      card.querySelector('[data-edit]').click();
+      await window.__s.waitFor(() => document.querySelector('#editor-file').textContent === name, 30000);
+      await window.__s.sleep(400);
+      return { title: document.querySelector('#editor-file').textContent, exposure: document.querySelector('#edit-exposure-value').textContent };
+    },
+    rowResults: () => window.__batch.rows().map(r => ({ name: r.name, bytes: r.result?.bytes ?? 0 })),
+    setLosslessRecipe: () => {
+      document.querySelector('input[name="format"][value="png"]').click();
+      const quality = document.querySelector('#quality');
+      quality.value = '100';
+      quality.dispatchEvent(new Event('input', { bubbles: true }));
+      quality.dispatchEvent(new Event('change', { bubbles: true }));
+      const edge = document.querySelector('input[name="edge"][value="4096"]');
+      edge.checked = true;
+      edge.dispatchEvent(new Event('change', { bubbles: true }));
+      return document.querySelector('#status').textContent;
+    },
+    installInpaintStub: (fill) => {
+      window.__studioHooks = {
+        last: null,
+        history: [],
+        inpaint: async (rgba, mask, width, height) => {
+          window.__studioHooks.last = { rgba: Array.from(rgba), mask: Array.from(mask), width, height };
+          window.__studioHooks.history.push(window.__studioHooks.last);
+          const out = new Uint8ClampedArray(rgba);
+          for (let i = 0; i < mask.length; i++) {
+            if (!mask[i]) continue;
+            out[i * 4] = fill[0]; out[i * 4 + 1] = fill[1]; out[i * 4 + 2] = fill[2]; out[i * 4 + 3] = 255;
+          }
+          return { rgba: out, ms: 3, provider: 'wasm', window: { x: 0, y: 0, width, height } };
+        },
+      };
+      return 'stub installed';
+    },
+    lastInpaint: () => window.__studioHooks?.last ?? null,
+    /** Paints one brush dab on a row's thumb through the same synthetic click path a user's click takes. */
+    paintThumb: async (index, fx, fy) => {
+      const card = [...document.querySelectorAll('#queue .image-card')][index];
+      const img = card.querySelector('.thumb img');
+      const rect = img.getBoundingClientRect();
+      const event = new MouseEvent('click', { bubbles: true, cancelable: true, view: window, clientX: Math.round(rect.x + rect.width * fx), clientY: Math.round(rect.y + rect.height * fy) });
+      img.dispatchEvent(event);
+      await window.__s.sleep(150);
+      return 'painted';
+    },
+    clickAi: async (index, action) => {
+      const card = [...document.querySelectorAll('#queue .image-card')][index];
+      card.querySelector('[data-' + action + '="' + index + '"]').click();
+      await window.__s.sleep(250);
+      return 'clicked ' + action;
+    },
+    toolStatus: (index) => ([...document.querySelectorAll('#queue .image-card')][index]?.querySelector('.tool-status')?.textContent ?? null),
+    /** Downloads a row's result through the real Download button; the harness polls the download
+     *  directory from the Node side for the new file. */
+    clickDownload: async (index) => {
+      document.querySelectorAll('#queue .image-card [data-download]')[index]?.click();
+      return 'clicked';
+    },
+    decodePixels: async (bytes) => {
+      const blob = new Blob([new Uint8Array(bytes)], { type: 'image/png' });
+      const bmp = await createImageBitmap(blob);
+      const c = document.createElement('canvas'); c.width = bmp.width; c.height = bmp.height;
+      const ctx = c.getContext('2d', { willReadFrequently: true });
+      ctx.drawImage(bmp, 0, 0);
+      const data = ctx.getImageData(0, 0, bmp.width, bmp.height).data;
+      return { width: bmp.width, height: bmp.height, data: Array.from(data) };
+    },
+    /** Lossless comparison: every pixel outside the painted mask must be identical, every pixel inside
+     *  it must be the fill colour; alpha outside the mask must match the original. */
+    compareCleanup: (before, after, mask, width, height, fill) => {
+      let outsideMismatch = 0, wrongFill = 0, alphaMismatch = 0, changedInside = 0;
+      for (let i = 0; i < width * height; i++) {
+        const painted = mask[i] === 1;
+        for (let ch = 0; ch < 4; ch++) {
+          const a = before.data[i * 4 + ch], b = after.data[i * 4 + ch];
+          if (!painted && a !== b) { outsideMismatch++; break; }
+        }
+        if (painted) {
+          if (before.data[i * 4] === fill[0] && before.data[i * 4 + 1] === fill[1] && before.data[i * 4 + 2] === fill[2]) continue; // already filled by an earlier cleanup
+          changedInside++;
+          if (after.data[i * 4] !== fill[0] || after.data[i * 4 + 1] !== fill[1] || after.data[i * 4 + 2] !== fill[2] || after.data[i * 4 + 3] !== 255) wrongFill++;
+        } else if (before.data[i * 4 + 3] !== after.data[i * 4 + 3]) alphaMismatch++;
+      }
+      return { outsideMismatch, wrongFill, alphaMismatch, changedInside, maskPixels: mask.reduce((n, v) => n + (v === 1 ? 1 : 0), 0) };
+    },
   };
   'smoke-helpers-ready'
 `;
@@ -494,6 +596,141 @@ async function main() {
     check('queue: outcomes preserved on restore', !!restoredGood?.done && !!restoredGood?.download && !!restoredBroken?.retry, JSON.stringify({ good: restoredGood, broken: restoredBroken }));
     const cleared = await cdp.evaluate(`window.__s.clearQueue()`);
     check('queue: cleared', (await cdp.evaluate(`window.__s.queueCards()`)).length === 0, String(cleared));
+
+    // 13 — Studio row round trip: switching queue rows must keep each photo's own accepted edits
+    // (adjustments, scene, crop, cutout layers, undo history) and its processed row outcome, so a
+    // photo's export is byte-identical after switching away and back. Runs on Quick Optimize
+    // results only — no model downloads or GPU required; the real-model accept path is verified
+    // separately against Edge + WebGPU.
+    await cdp.evaluate(`window.__s.addNamedPhoto('roundtrip-a.png', 64, '#8e44ad')`);
+    await cdp.evaluate(`window.__s.addNamedPhoto('roundtrip-b.png', 64, '#d35400')`);
+    await cdp.evaluate(`window.__s.waitFor(() => document.querySelector('#editor-file').textContent === 'roundtrip-a.png', 30000)`);
+    const rtStatus = await cdp.evaluate(`window.__s.processQueue()`);
+    const rtRowsBefore = await cdp.evaluate(`window.__s.rowResults()`);
+    check('roundtrip: quick optimize completes for both rows', /Batch complete/.test(rtStatus) && rtRowsBefore.length === 2, rtStatus);
+    check('roundtrip: both rows carry processed outcomes', rtRowsBefore.length === 2 && rtRowsBefore.every(r => r.bytes > 0), JSON.stringify(rtRowsBefore));
+    await cdp.evaluate(`window.__s.waitFor(() => !document.querySelector('#studio-workspace').hidden, 10000).catch(() => {})`);
+    await cdp.evaluate(`window.__s.setExposure(30)`);
+    const rtA1 = await cdp.evaluate(`window.__s.exportBytes()`);
+    check('roundtrip: A accepted edit reaches its export', (rtA1?.len ?? 0) > 100, `${rtA1?.len} bytes`);
+    const openedB = await cdp.evaluate(`window.__s.editRow('roundtrip-b.png')`);
+    check('roundtrip: B opens without A\'s edits', openedB.title === 'roundtrip-b.png' && openedB.exposure === '0', JSON.stringify(openedB));
+    await cdp.evaluate(`window.__s.setExposure(-40)`);
+    const rtB1 = await cdp.evaluate(`window.__s.exportBytes()`);
+    check('roundtrip: B accepted edit reaches its export', (rtB1?.len ?? 0) > 100 && !bytesEqual(rtA1?.bytes, rtB1?.bytes), `${rtB1?.len} bytes`);
+    const backToA = await cdp.evaluate(`window.__s.editRow('roundtrip-a.png')`);
+    check('roundtrip: A restores its own accepted edit', backToA.title === 'roundtrip-a.png' && backToA.exposure === '+30', JSON.stringify(backToA));
+    const rtA2 = await cdp.evaluate(`window.__s.exportBytes()`);
+    check('roundtrip: A export byte-identical after switching away and back', bytesEqual(rtA1?.bytes, rtA2?.bytes), `${rtA1?.len} vs ${rtA2?.len} bytes`);
+    const backToB = await cdp.evaluate(`window.__s.editRow('roundtrip-b.png')`);
+    check('roundtrip: B restores its own accepted edit', backToB.title === 'roundtrip-b.png' && backToB.exposure === '-40', JSON.stringify(backToB));
+    const rtB2 = await cdp.evaluate(`window.__s.exportBytes()`);
+    check('roundtrip: B export byte-identical after switching away and back', bytesEqual(rtB1?.bytes, rtB2?.bytes), `${rtB1?.len} vs ${rtB2?.len} bytes`);
+    const rtRowsAfter = await cdp.evaluate(`window.__s.rowResults()`);
+    check('roundtrip: processed row outcomes unchanged by the switches', JSON.stringify(rtRowsBefore) === JSON.stringify(rtRowsAfter), JSON.stringify(rtRowsAfter));
+    await cdp.evaluate(`window.__s.clearQueue()`);
+
+    // 14 — queue-row Cleanup: the accepted MI-GAN preview must survive Accept → download → row switch.
+    // Runs the real Accept-to-download path with a deterministic inpaint stub and a seeded matte, so no
+    // model download is needed and every comparison is exact (lossless PNG throughout).
+    await cdp.evaluate(`window.__s.selectPreset('transparent')`);
+    await cdp.evaluate(`window.__s.setLosslessRecipe()`);
+    await cdp.evaluate(`window.__s.addNamedPhoto('cleanup-a.png', 96, '#c0392b')`);
+    await cdp.evaluate(`window.__s.addNamedPhoto('cleanup-b.png', 96, '#2980b9')`);
+    const seedA = await cdp.evaluate(`window.__batch.seedResult(0)`);
+    const seedB = await cdp.evaluate(`window.__batch.seedResult(1)`);
+    check('cleanup: rows seeded with cutout outcomes', String(seedA).includes('seeded cleanup-a.png at 96x96') && String(seedB).includes('seeded cleanup-b.png at 96x96'), `${seedA} | ${seedB}`);
+    const dlDir = path.join(profile, 'downloads');
+    mkdirSync(dlDir, { recursive: true });
+    let downloadInterception = false;
+    try {
+      const browserWs = (await (await fetch(`http://127.0.0.1:${PORT}/json/version`)).json()).webSocketDebuggerUrl;
+      const browser = await CDP.connect(browserWs);
+      await browser.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: dlDir, eventsEnabled: true });
+      downloadInterception = true;
+    } catch (error) {
+      check('cleanup: download interception ready', false, String(error));
+    }
+    const downloadRowTo = async (index) => {
+      for (const f of readdirSync(dlDir)) rmSync(path.join(dlDir, f));
+      const beforeFiles = new Set(readdirSync(dlDir));
+      await cdp.evaluate(`window.__s.clickDownload(${index})`);
+      for (let i = 0; i < 100; i++) {
+        const fresh = readdirSync(dlDir).filter((f) => !beforeFiles.has(f));
+        if (fresh.length) { await sleep(400); return path.join(dlDir, fresh[0]); }
+        await sleep(200);
+      }
+      return null;
+    };
+    const beforePath = await downloadRowTo(0);
+    const beforeBytes = beforePath && existsSync(beforePath) ? [...readFileSync(beforePath)] : null;
+    check('cleanup: before-download landed', !!beforeBytes && beforeBytes.length > 100, beforePath ?? 'no file');
+    await cdp.evaluate(`window.__s.installInpaintStub([17, 180, 90])`);
+    await cdp.evaluate(`window.__s.clickAi(0, 'cleanup')`);
+    await sleep(600);
+    await cdp.evaluate(`window.__s.paintThumb(0, 0.5, 0.5)`);
+    await cdp.evaluate(`window.__s.paintThumb(0, 0.42, 0.44)`);
+    await cdp.evaluate(`window.__s.clickAi(0, 'ai-run')`);
+    const previewStatus = await cdp.evaluate(`(async () => { try { return await window.__s.waitFor(() => /Preview ready|Click Accept to keep/.test((window.__s.toolStatus(0) || '')) ? window.__s.toolStatus(0) : null, 15000, 100); } catch { return { timeout: true, status: window.__s.toolStatus(0), global: document.querySelector('#status').textContent, rows: window.__batch.rows().map(r => ({ name: r.name, bytes: r.result?.bytes })), hooks: typeof window.__studioHooks }; } })()`);
+    check('cleanup: preview ready from the stub', typeof previewStatus === 'string' && /Click Accept to keep/.test(String(previewStatus)), String(previewStatus));
+    const beforeInPage = await cdp.evaluate(`window.__batch.file(0)`);
+    const beforeInPageBytes = beforeInPage ? Buffer.from(beforeInPage.base64, 'base64') : null;
+    check('cleanup: downloaded file matches the row result', !!beforeInPageBytes && beforeInPageBytes.equals(Buffer.from(beforeBytes ?? [])), `${beforeInPageBytes?.length ?? 0} vs ${beforeBytes?.length} bytes`);
+    await cdp.evaluate(`window.__s.clickAi(0, 'ai-accept')`);
+    const cleanupApplied = await cdp.evaluate(`(async () => { try { return await window.__s.waitFor(() => window.__batch.rows()[0].result.bytes !== ${beforeInPageBytes?.length ?? 0} ? 'result changed' : null, 30000, 100); } catch { return { timeout: true, status: document.querySelector('#status').textContent }; } })()`);
+    const afterBytes = await cdp.evaluate(`window.__batch.file(0)`);
+    const afterResultBytes = afterBytes ? Buffer.from(afterBytes.base64, 'base64') : null;
+    check('cleanup: accept changes the result', typeof cleanupApplied === 'string' && !!afterResultBytes && !afterResultBytes.equals(beforeInPageBytes ?? Buffer.alloc(0)), `${typeof cleanupApplied === 'string' ? cleanupApplied : JSON.stringify(cleanupApplied)} | ${beforeInPageBytes?.length ?? 0} -> ${afterResultBytes?.length ?? 0} bytes`);
+    const afterPath = await downloadRowTo(0);
+    const downloadedAfter = afterPath && existsSync(afterPath) ? readFileSync(afterPath) : null;
+    check('cleanup: downloaded result keeps the cleanup', !!downloadedAfter && afterResultBytes !== null && downloadedAfter.equals(afterResultBytes), `${afterPath} — ${downloadedAfter?.length ?? 0} bytes`);
+    // Lossless pixel comparison: only the painted mask may differ, and only to the stub's fill colour.
+    const cmp = await cdp.evaluate(`(async () => {
+      const last = window.__s.lastInpaint();
+      const before = await window.__s.decodePixels(${JSON.stringify([...(beforeBytes ?? [])])});
+      const after = await window.__s.decodePixels(${JSON.stringify([...(afterResultBytes ?? [])])});
+      if (before.width !== last.width || after.height !== last.height) return { error: 'size mismatch', before: before.width + 'x' + before.height, after: after.width + 'x' + after.height, mask: last.width + 'x' + last.height };
+      return window.__s.compareCleanup(before, after, last.mask, last.width, last.height, [17, 180, 90]);
+    })()`);
+    check('cleanup: only painted pixels changed, to the fill colour', cmp && cmp.outsideMismatch === 0 && cmp.wrongFill === 0 && cmp.alphaMismatch === 0 && cmp.changedInside > 0, JSON.stringify(cmp));
+
+    // The accepted cleanup must survive a row switch and re-download, repeated cleanups must chain from
+    // the accepted result, and Reject must preserve the last accepted output.
+    const afterSwitch = await downloadRowTo(0);
+    const afterSwitchBytes = afterSwitch && existsSync(afterSwitch) ? readFileSync(afterSwitch) : null;
+    check('cleanup: re-download matches (pre-switch baseline)', !!afterSwitchBytes && afterResultBytes !== null && afterSwitchBytes.equals(afterResultBytes), `${afterSwitch} — ${afterSwitchBytes?.length ?? 0} bytes`);
+    await cdp.evaluate(`window.__s.editRow('cleanup-b.png')`);
+    await cdp.evaluate(`window.__s.editRow('cleanup-a.png')`);
+    const afterSwitchBack = await downloadRowTo(0);
+    const afterSwitchBackBytes = afterSwitchBack && existsSync(afterSwitchBack) ? readFileSync(afterSwitchBack) : null;
+    check('cleanup: download byte-identical after a row switch', !!afterSwitchBackBytes && afterResultBytes !== null && afterSwitchBackBytes.equals(afterResultBytes), `${afterSwitchBack} — ${afterSwitchBackBytes?.length ?? 0} bytes`);
+    const bytesBeforeSecond = afterResultBytes;
+    await cdp.evaluate(`window.__s.clickAi(0, 'cleanup')`);
+    await sleep(600);
+    await cdp.evaluate(`window.__s.paintThumb(0, 0.28, 0.72)`);
+    await cdp.evaluate(`window.__s.clickAi(0, 'ai-run')`);
+    const secondReady = await cdp.evaluate(`(async () => { try { return await window.__s.waitFor(() => /Preview ready|Click Accept to keep/.test((window.__s.toolStatus(0) || '')) ? window.__s.toolStatus(0) : null, 15000, 100); } catch { return { timeout: true, status: window.__s.toolStatus(0) }; } })()`);
+    const chain = await cdp.evaluate(`(async () => {
+      const history = window.__studioHooks?.history ?? [];
+      if (history.length < 2) return { error: 'expected two recorded inpaint runs', runs: history.length };
+      const first = history[0], second = history[1];
+      // Every pixel the first cleanup painted must already carry the fill colour in the second run's
+      // input — i.e. the second cleanup starts from the accepted result, not the original photo.
+      let stale = 0, carried = 0;
+      for (let i = 0; i < first.mask.length; i++) {
+        if (first.mask[i] !== 1) continue;
+        carried++;
+        if (second.rgba[i * 4] !== 17 || second.rgba[i * 4 + 1] !== 180 || second.rgba[i * 4 + 2] !== 90) stale++;
+      }
+      return { carried, stale };
+    })()`);
+    check('cleanup: repeat runs on the accepted result', typeof secondReady === 'string' && chain && chain.carried > 0 && chain.stale === 0, JSON.stringify({ chain, secondReady }));
+    await cdp.evaluate(`window.__s.clickAi(0, 'ai-reject')`);
+    await sleep(800);
+    const afterReject = await cdp.evaluate(`window.__batch.file(0)`);
+    const afterRejectBytes = afterReject ? Buffer.from(afterReject.base64, 'base64') : null;
+    check('cleanup: reject preserves the accepted output', !!afterRejectBytes && afterRejectBytes.equals(bytesBeforeSecond ?? Buffer.alloc(0)), `${afterRejectBytes?.length ?? 0} bytes`);
+    await cdp.evaluate(`window.__s.clearQueue()`);
 
     // 10 — console
     check('console: no errors across the whole run', cdp.consoleErrors.length === 0, cdp.consoleErrors.slice(0, 3).join(' | '));

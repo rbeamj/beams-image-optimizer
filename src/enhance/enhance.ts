@@ -1,7 +1,8 @@
-import { createInputTensor, getEnhanceSession } from './runtime';
+import { getEnhanceSession, webGpuAvailable, webGpuBlocked, withProviderFallback } from './runtime';
 import { enhanceOutputSize, estimatePeakBytes, modelInputSize } from './sizing';
+import { maybeFailEnhance } from './hooks';
 import { nchwToRgba, rgbaToNchw } from './tensor';
-import { DEFAULT_MODEL_URL, type EnhanceOptions, type EnhanceResult } from './types';
+import { DEFAULT_MODEL_URL, type EnhanceExecutionProvider, type EnhanceOptions, type EnhanceResult } from './types';
 
 const throwIfAborted = (signal?: AbortSignal) => {
   if (signal?.aborted) throw new DOMException('Enhancement cancelled.', 'AbortError');
@@ -45,22 +46,33 @@ export async function enhanceImage(source: CanvasImageSource, options: EnhanceOp
   const rgba = prepared.ctx.getImageData(0, 0, input.width, input.height).data;
   const nchw = rgbaToNchw(rgba, input.width, input.height);
   throwIfAborted(options.signal);
-  options.onProgress?.(0.2, 'Loading model');
-  const { session, provider } = await getEnhanceSession(options.modelUrl ?? DEFAULT_MODEL_URL);
-  throwIfAborted(options.signal);
-  options.onProgress?.(0.35, `Running ${provider.toUpperCase()}`);
-  const inputName = session.inputNames[0];
-  const outputName = session.outputNames[0];
-  if (!inputName || !outputName) throw new Error('Real-ESRGAN model I/O names are missing.');
-  const tensor = await createInputTensor(nchw, input.width, input.height);
-  const outputs = await session.run({ [inputName]: tensor });
-  throwIfAborted(options.signal);
-  options.onProgress?.(0.85, 'Encoding result');
+  // WebGPU first when an adapter exists; a failed WebGPU session or inference is retried once on WASM.
+  const modelUrl = options.modelUrl ?? DEFAULT_MODEL_URL;
+  const preferred: EnhanceExecutionProvider = webGpuBlocked() ? 'wasm' : (await webGpuAvailable()) ? 'webgpu' : 'wasm';
+  const result = await withProviderFallback(preferred, async requestedProvider => {
+    throwIfAborted(options.signal);
+    options.onProgress?.(0.2, 'Loading model');
+    const { session, provider, ort } = await getEnhanceSession(modelUrl, requestedProvider);
+    throwIfAborted(options.signal);
+    options.onProgress?.(0.35, `Running ${provider.toUpperCase()}`);
+    const inputName = session.inputNames[0];
+    const outputName = session.outputNames[0];
+    if (!inputName || !outputName) throw new Error('Real-ESRGAN model I/O names are missing.');
+    const tensor = new ort.Tensor('float32', nchw, [1, 3, input.height, input.width]);
+    await maybeFailEnhance('run', requestedProvider);
+    const outputs = await session.run({ [inputName]: tensor });
+    throwIfAborted(options.signal);
+    options.onProgress?.(0.85, 'Encoding result');
+    return { provider, outputs, outputName };
+  });
+  const { provider, outputs, outputName } = result;
   const output = outputs[outputName];
   if (!output) throw new Error('Real-ESRGAN produced no output tensor.');
   const outHeight = Number(output.dims[2]);
   const outWidth = Number(output.dims[3]);
-  const outRgba = nchwToRgba(output.data as Float32Array, outWidth, outHeight);
+  // WebGPU output tensors can live on the GPU; download the pixels before reading .data.
+  const outputData = ((output as { location?: string }).location === 'gpu-buffer' ? await output.getData() : output.data) as Float32Array;
+  const outRgba = nchwToRgba(outputData, outWidth, outHeight);
   const raw = document.createElement('canvas');
   raw.width = outWidth;
   raw.height = outHeight;
